@@ -31,6 +31,7 @@ data class InboundModel(
     val total: Long = 0,
     val trafficReset: String = "never",
     val trafficResetDay: Int = 1,
+    val preserveClientTraffic: Boolean? = null,
     val tag: String = "",
     val subSortIndex: Int = 1,
     val excludeFromSub: Boolean = false,

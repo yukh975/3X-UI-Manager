@@ -73,6 +73,7 @@ data class InboundEditorState(
     val totalGb: String = "0",
     val expiryTime: Long = 0,
     val trafficReset: String = "never",
+    val preserveClientTraffic: Boolean? = null,
     val disableFlow: Boolean = false,
     val stream: JsonObject = JsonObject(emptyMap()),
     val sniffing: JsonObject = JsonObject(emptyMap()),
@@ -124,6 +125,7 @@ data class InboundEditorState(
         expiryTime = expiryTime,
         total = (totalGb.toDoubleOrNull() ?: 0.0).let { (it * BYTES_PER_GB).toLong() },
         trafficReset = trafficReset,
+        preserveClientTraffic = preserveClientTraffic ?: loaded?.preserveClientTraffic,
         disableFlow = disableFlow,
         settings = settings,
         streamSettings = stream,
@@ -256,7 +258,17 @@ class InboundsViewModel @Inject constructor(
             val version = repo.panelVersion()
             val panel380 = supportsPanel380(version)
             val panel3100 = panelVersionAtLeast(version, 3, 10, 0)
-            _state.update { s -> s.editor?.let { s.copy(editor = it.copy(panel380 = panel380, panel3100 = panel3100)) } ?: s }
+            val panel3120 = panelVersionAtLeast(version, 3, 12, 0)
+            _state.update { s ->
+                val editor = s.editor
+                if (editor?.isNew != true) s else s.copy(
+                    editor = editor.copy(
+                        panel380 = panel380,
+                        panel3100 = panel3100,
+                        preserveClientTraffic = editor.preserveClientTraffic ?: false.takeIf { panel3120 },
+                    ),
+                )
+            }
         }
     }
 
@@ -265,6 +277,8 @@ class InboundsViewModel @Inject constructor(
         viewModelScope.launch {
             repo.getInbound(id)
                 .onSuccess { ib ->
+                    val preserveClientTraffic = ib.preserveClientTraffic
+                        ?: if (panelVersionAtLeast(repo.panelVersion(), 3, 12, 0)) false else null
                     val settingsObj = ib.settings.asObject()
                     val gb = if (ib.total > 0) {
                         (ib.total / BYTES_PER_GB).let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else "%.2f".format(v) }
@@ -283,6 +297,7 @@ class InboundsViewModel @Inject constructor(
                                 totalGb = gb,
                                 expiryTime = ib.expiryTime,
                                 trafficReset = ib.trafficReset.ifBlank { "never" },
+                                preserveClientTraffic = preserveClientTraffic,
                                 disableFlow = ib.disableFlow,
                                 stream = ib.streamSettings.asObject(),
                                 sniffing = ib.sniffing.asObject(),
@@ -325,6 +340,7 @@ class InboundsViewModel @Inject constructor(
     fun setEditorTotalGb(v: String) = edit { it.copy(totalGb = v.filter { c -> c.isDigit() || c == '.' }) }
     fun setEditorExpiry(ms: Long) = edit { it.copy(expiryTime = ms) }
     fun setEditorTrafficReset(v: String) = edit { it.copy(trafficReset = v) }
+    fun setEditorPreserveClientTraffic(v: Boolean) = edit { it.copy(preserveClientTraffic = v) }
     fun setEditorDisableFlow(v: Boolean) = edit { it.copy(disableFlow = v) }
     fun setEditorSettings(v: String) = edit { it.copy(settingsText = v) }
 

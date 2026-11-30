@@ -270,6 +270,7 @@ val ruStrings: Map<String, String> = mapOf(
     "Protocol" to "Протокол",
     "Traffic limit (GB, 0 = unlimited)" to "Лимит трафика (ГБ, 0 = безлимит)",
     "Traffic reset" to "Сброс трафика",
+    "Keep client usage" to "Сохранять трафик клиентов при сбросе",
     "Expiry" to "Срок действия",
     "Sniffing" to "Sniffing",
     "New inbound" to "Новый входящий",

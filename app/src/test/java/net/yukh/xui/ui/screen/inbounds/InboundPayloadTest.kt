@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import net.yukh.xui.data.api.dto.InboundModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class InboundPayloadTest {
@@ -21,7 +22,7 @@ class InboundPayloadTest {
         val loaded = json.decodeFromString(
             InboundModel.serializer(),
             """{"id":7,"remark":"r","port":443,"protocol":"vless","tag":"my-in","subSortIndex":5,
-               "excludeFromSub":true,"trafficReset":"monthly","trafficResetDay":15,"clientStats":[]}""",
+               "excludeFromSub":true,"trafficReset":"monthly","trafficResetDay":15,"preserveClientTraffic":true,"clientStats":[]}""",
         )
         val state = InboundEditorState(isNew = false, id = 7, remark = "renamed", port = "8443", protocol = "vless", loaded = loaded)
 
@@ -31,6 +32,10 @@ class InboundPayloadTest {
         assertEquals("5", body["subSortIndex"].toString())
         assertEquals("true", body["excludeFromSub"].toString())
         assertEquals("15", body["trafficResetDay"].toString())
+        assertEquals("true", body["preserveClientTraffic"].toString())
+
+        val disabled = state.copy(preserveClientTraffic = false).toInboundModel(JsonObject(emptyMap()))
+        assertEquals("false", json.encodeToJsonElement(InboundModel.serializer(), disabled).jsonObject["preserveClientTraffic"].toString())
         assertEquals("\"renamed\"", body["remark"].toString())
         assertEquals("8443", body["port"].toString())
     }
@@ -42,5 +47,6 @@ class InboundPayloadTest {
         assertEquals(1, body.subSortIndex)
         assertEquals(false, body.excludeFromSub)
         assertEquals(1, body.trafficResetDay)
+        assertNull(json.encodeToJsonElement(InboundModel.serializer(), body).jsonObject["preserveClientTraffic"])
     }
 }

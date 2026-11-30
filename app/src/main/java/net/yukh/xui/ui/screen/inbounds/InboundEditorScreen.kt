@@ -209,6 +209,10 @@ fun InboundEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             LabeledDropdown(tr("Traffic reset"), state.trafficReset, InboundTemplates.TRAFFIC_RESET, true, vm::setEditorTrafficReset)
+            val preserveClientTraffic = state.preserveClientTraffic
+            if (state.trafficReset != "never" && preserveClientTraffic != null) {
+                SwitchRow(tr("Keep client usage"), preserveClientTraffic, vm::setEditorPreserveClientTraffic)
+            }
             if (state.protocol == "vless") {
                 SwitchRow(tr("Disable XTLS flow"), state.disableFlow, vm::setEditorDisableFlow)
                 Text(

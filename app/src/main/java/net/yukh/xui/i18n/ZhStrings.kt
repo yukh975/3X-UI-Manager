@@ -275,6 +275,7 @@ val zhStrings: Map<String, String> = mapOf(
     "Protocol" to "协议",
     "Traffic limit (GB, 0 = unlimited)" to "流量限制（GB，0 = 不限）",
     "Traffic reset" to "流量重置",
+    "Keep client usage" to "重置时保留客户端流量用量",
     "Expiry" to "到期",
     "Sniffing" to "嗅探",
     "New inbound" to "新建入站",
