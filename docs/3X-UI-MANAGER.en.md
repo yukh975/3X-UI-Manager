@@ -2,7 +2,7 @@
 
 🇬🇧 English · 🇷🇺 [Русский](3X-UI-MANAGER.ru.md) · 🇨🇳 [中文](3X-UI-MANAGER.zh.md)
 
-**App version: 26.10.28.80.** This manual is based on and current for that version.
+**App version: 26.11.30.83.** This manual is based on and current for that version.
 
 **Get the app:** [F-Droid](https://f-droid.org/packages/net.yukh.xui) ·
 [GitHub Releases](https://github.com/yukh975/3X-UI-Manager/releases) ·
@@ -367,6 +367,7 @@ shows the error.
   date" buttons sit in a row below the date;
 - **Traffic reset** — including the day of the month, if the panel
   supports it (3.6.0);
+- **Keep client usage** appears when a reset schedule is enabled on panel 3.12.0 or later. The scheduled reset clears inbound counters while retaining client counters.
 - **Disable XTLS flow** (VLESS only, needs panel 3.7.0) — stops the panel from
   injecting `xtls-rprx-vision` into this inbound even when its transport allows
   it. Vision keeps working on your other inbounds in the same subscription;
@@ -460,6 +461,8 @@ the auth field and the Telegram ID.
 
 Within one section the conditions are OR'ed, and the sections narrow the
 selection independently — the same as in the panel.
+
+The **Sort** button next to the filters offers oldest first, newest first, recently updated, recently online, email A–Z or Z–A, most traffic, most remaining traffic, and expiring soonest. The app remembers your choice and scrolls to the top when the order changes. The default is email A–Z.
 
 ### 8.2. Creating and editing
 
@@ -891,6 +894,8 @@ The **Panel admin** section (the **⋮** menu) gathers the panel's own settings.
   failed probes must happen before the panel sends an alert about an unreachable
   outbound. `1` means the old behaviour, alerting on the first failure. It helps
   against a flood of false alarms on a flaky link. Requires panel 3.6.0.
+- **Panel host** — listen address, domain, and port.
+- **Telegram bot** and **Discord bot** — enable or disable the bot and configure its token, chat or channel, language, report schedule, backups, CPU and memory thresholds, and events. Leave the token field empty to keep the stored token. Use the separate clear action to remove it.
 - **Restart panel** — restarts the panel service itself; the app's connection
   drops for a few seconds.
 
@@ -994,7 +999,7 @@ A separate item in the **⋮** menu. It holds:
 - the **changelog** — the full list of versions and what changed in each. It works
   offline: the changelog is bundled into the app, nothing is fetched for it;
 - a link to the **project on GitHub**;
-- the **Our projects** block — the 3x-ui manual, Currency Converter, TermiPort, and netadm.pro.
+- the **Our projects** block — the 3x-ui manual, Currency Converter, netadm.pro, and TermiPort, an SSH terminal for Android and iOS.
 
 Before you connect to a panel the section is reachable from Settings, so the
 version can be checked without signing in.
@@ -1056,6 +1061,7 @@ some capabilities arrived in later panel releases. The app is tested with panels
 | MASQUE inbounds and the JSON subscription, "Use system CA", Lua scripts for DNS and routing, DNS server ID, observatory settings, creating Shadowsocks inbounds with 2022 keys | 3.10.0 |
 | "Max pending handshakes per IP" for MTProto (needs mtg-multi 1.16.0) | 3.10.2 |
 | Keepalive range for AmneziaWG clients, the "Node administrator" token scope | 3.11.0 |
+| Keep client counters during scheduled inbound resets | 3.12.0 |
 
 Panel 3.9.0 added no new features to the app — everything that works with 3.8.0
 works with it.

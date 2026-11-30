@@ -1,7 +1,7 @@
 # Documentation
 
 The 3X-UI Manager user manual, written from the app's source code. It describes app
-version **26.10.28.80**.
+version **26.11.30.83**.
 
 | File | Language | Format |
 |---|---|---|
