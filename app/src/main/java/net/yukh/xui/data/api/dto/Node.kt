@@ -41,6 +41,11 @@ data class Node(
     val lastError: String = "",
     val inboundCount: Int = 0,
     val clientCount: Int = 0,
+    val netUp: Long? = null,
+    val netDown: Long? = null,
+    val heartbeatAgeMillis: Long? = null,
+    val unavailableMetrics: List<String> = emptyList(),
+    val transitive: Boolean = false,
 ) {
     val online: Boolean get() = status.equals("online", ignoreCase = true)
 

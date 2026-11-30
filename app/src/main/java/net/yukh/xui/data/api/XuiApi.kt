@@ -19,6 +19,12 @@ import kotlinx.serialization.json.JsonObject
 import net.yukh.xui.data.api.dto.ApiToken
 import net.yukh.xui.data.api.dto.Client
 import net.yukh.xui.data.api.dto.ClientHwid
+import net.yukh.xui.data.api.dto.ClientHwidBlock
+import net.yukh.xui.data.api.dto.ClientUsageHistory
+import net.yukh.xui.data.api.dto.WireGuardDeviceLimit
+import net.yukh.xui.data.api.dto.WireGuardDeviceName
+import net.yukh.xui.data.api.dto.WireGuardDevicePatch
+import net.yukh.xui.data.api.dto.WireGuardDevices
 import net.yukh.xui.data.api.dto.ClientCreatePayload
 import net.yukh.xui.data.api.dto.ClientModel
 import net.yukh.xui.data.api.dto.EnableRequest
@@ -48,6 +54,9 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PATCH
+import retrofit2.http.PUT
+import retrofit2.http.Query
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Streaming
@@ -409,6 +418,37 @@ interface XuiApi {
     // drops briefly while it comes back.
     @POST("panel/api/setting/restartPanel")
     suspend fun restartPanel(): ApiAck
+
+    @GET("panel/api/clients/usageHistory/{email}")
+    suspend fun clientUsageHistory(@Path("email") email: String): ApiResponse<ClientUsageHistory>
+
+    @POST("panel/api/clients/hwids/{email}/{id}/block")
+    suspend fun setHwidBlocked(@Path("email") email: String, @Path("id") id: Int, @Body body: ClientHwidBlock): ApiAck
+
+    @POST("panel/api/nodes/restartXray/{id}")
+    suspend fun restartNodeXray(@Path("id") id: Int): ApiAck
+
+    @POST("panel/api/nodes/restartPanel/{id}")
+    suspend fun restartNodePanel(@Path("id") id: Int): ApiAck
+
+    @GET("panel/api/clients/wireguardDevices")
+    suspend fun wireGuardDevices(@Query("email") email: String): ApiResponse<WireGuardDevices>
+
+    @POST("panel/api/clients/wireguardDevices")
+    suspend fun addWireGuardDevice(@Query("email") email: String, @Body body: WireGuardDeviceName): ApiResponse<WireGuardDevices>
+
+    @PUT("panel/api/clients/wireguardDevices/limit")
+    suspend fun setWireGuardDeviceLimit(@Query("email") email: String, @Body body: WireGuardDeviceLimit): ApiResponse<WireGuardDevices>
+
+    @PATCH("panel/api/clients/wireguardDevices/{id}")
+    suspend fun updateWireGuardDevice(
+        @Query("email") email: String,
+        @Path("id") id: String,
+        @Body body: WireGuardDevicePatch,
+    ): ApiResponse<WireGuardDevices>
+
+    @DELETE("panel/api/clients/wireguardDevices/{id}")
+    suspend fun deleteWireGuardDevice(@Query("email") email: String, @Path("id") id: String): ApiResponse<WireGuardDevices>
 
     // ---- Subscription devices (HWID, panel v3.7.0) -----------------------
     // The panel counts registered devices against the client's HWID limit.

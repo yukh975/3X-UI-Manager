@@ -51,8 +51,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.yukh.xui.data.api.dto.Node
 import net.yukh.xui.data.repo.ServerTraffic
 import net.yukh.xui.i18n.tr
+import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.ui.components.PanelFeatureUnsupported
 import net.yukh.xui.ui.format.formatBytes
+import net.yukh.xui.ui.format.formatSpeed
+import net.yukh.xui.ui.format.LocalSpeedInBits
+import kotlinx.coroutines.delay
 import net.yukh.xui.ui.format.formatPercent
 import net.yukh.xui.ui.format.formatUptime
 
@@ -62,12 +66,25 @@ fun NodesScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val language = LocalAppLanguage.current
     var pendingUpdate by remember { mutableStateOf<Int?>(null) }
+    var pendingRestart by remember { mutableStateOf<Pair<Node, Boolean>?>(null) }
+
+    LaunchedEffect(state.panel3120) {
+        if (state.panel3120) {
+            while (true) {
+                delay(5_000)
+                vm.refreshLiveNodes()
+            }
+        } else {
+            pendingRestart = null
+        }
+    }
 
     LaunchedEffect(Unit) { vm.load() }
     LaunchedEffect(state.transientMessage) {
         state.transientMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(tr(language, it))
             vm.dismissMessage()
         }
     }
@@ -123,7 +140,9 @@ fun NodesScreen(
                                 node = node,
                                 latestVersion = state.latestVersion,
                                 traffic = state.trafficByNode[node.id],
-                                updating = node.id in state.updatingIds,
+                                updating = node.id in state.updatingIds || node.id in state.restartingIds,
+                                liveNodes = state.panel3120,
+                                onRestart = { panel -> pendingRestart = node to panel },
                                 onUpdate = { pendingUpdate = node.id },
                                 onClick = { vm.openEditEditor(node.id) },
                             )
@@ -142,6 +161,21 @@ fun NodesScreen(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         ) { Snackbar { Text(it.visuals.message) } }
+    }
+
+    pendingRestart?.let { (node, panel) ->
+        AlertDialog(
+            onDismissRequest = { pendingRestart = null },
+            title = { Text(tr(if (panel) "Restart node panel?" else "Restart node Xray?")) },
+            text = { Text(node.remark.ifBlank { node.name }.ifBlank { "#${node.id}" }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestart = null
+                    vm.restartNode(node, panel)
+                }) { Text(tr("Restart")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestart = null }) { Text(tr("Cancel")) } },
+        )
     }
 
     pendingUpdate?.let { id ->
@@ -192,6 +226,8 @@ private fun NodeRow(
     latestVersion: String,
     traffic: ServerTraffic?,
     updating: Boolean,
+    liveNodes: Boolean,
+    onRestart: (Boolean) -> Unit,
     onUpdate: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -238,6 +274,20 @@ private fun NodeRow(
                     "${tr("CPU")}: ${node.cpuPct.formatPercent()}  ·  ${tr("RAM")}: ${node.memPct.formatPercent()}",
                     style = MaterialTheme.typography.labelMedium,
                 )
+                if (liveNodes && node.enable && !node.transitive) {
+                    val fresh = node.heartbeatAgeMillis?.let { it in 0L until 30_000L } == true
+                    val bits = LocalSpeedInBits.current
+                    val up = node.netUp?.takeIf { fresh && "netUp" !in node.unavailableMetrics }
+                    val down = node.netDown?.takeIf { fresh && "netDown" !in node.unavailableMetrics }
+                    Text(
+                        "↑ ${up?.let { formatSpeed(it, bits) } ?: "—"} · ↓ ${down?.let { formatSpeed(it, bits) } ?: "—"}",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Column {
+                        TextButton(enabled = !updating, onClick = { onRestart(false) }) { Text(tr("Restart node Xray")) }
+                        TextButton(enabled = !updating, onClick = { onRestart(true) }) { Text(tr("Restart node panel")) }
+                    }
+                }
                 if (node.latencyMs > 0) {
                     Text("${tr("Ping")}: ${node.latencyMs} ms", style = MaterialTheme.typography.labelMedium)
                 }

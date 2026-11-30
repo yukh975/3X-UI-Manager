@@ -15,6 +15,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.yukh.xui.data.api.dto.Client
 import net.yukh.xui.data.api.dto.ClientHwid
+import net.yukh.xui.data.api.dto.ClientUsageHistory
+import net.yukh.xui.data.api.dto.WireGuardDevicePatch
+import net.yukh.xui.data.api.dto.WireGuardDevices
+import net.yukh.xui.data.repo.panelVersionAtLeast
 import net.yukh.xui.data.api.dto.ClientIpInfo
 import net.yukh.xui.data.api.dto.ClientModel
 import net.yukh.xui.data.api.dto.HAPP_SOURCE_TOO_LONG
@@ -39,6 +43,17 @@ data class ClientsUiState(
     val error: String? = null,
     val transientMessage: String? = null,
     val selectedClientEmail: String? = null,
+    val panel3120: Boolean = false,
+    val historyOpen: Boolean = false,
+    val history: ClientUsageHistory? = null,
+    val historyError: String? = null,
+    val hwidBlockSupported: Boolean = false,
+    val updatingHwidId: Int? = null,
+    val wireGuardAvailable: Boolean = false,
+    val wireGuardOpen: Boolean = false,
+    val wireGuardBusy: Boolean = false,
+    val wireGuardDevices: WireGuardDevices? = null,
+    val wireGuardError: String? = null,
     val selectedLinks: List<String> = emptyList(),
     val linksLoading: Boolean = false,
     val linksError: String? = null,
@@ -286,7 +301,11 @@ class ClientsViewModel @Inject constructor(
     init {
         // Reload when the user switches to another panel.
         viewModelScope.launch {
-            repo.activeProfileId.drop(1).collect { load(force = true) }
+            repo.activeProfileId.drop(1).collect {
+                closeShareSheet()
+                closeHwids()
+                load(force = true)
+            }
         }
     }
 
@@ -370,6 +389,15 @@ class ClientsViewModel @Inject constructor(
         _state.update {
             it.copy(
                 selectedClientEmail = email,
+                panel3120 = false,
+                historyOpen = false,
+                history = null,
+                historyError = null,
+                wireGuardAvailable = false,
+                wireGuardOpen = false,
+                wireGuardBusy = false,
+                wireGuardDevices = null,
+                wireGuardError = null,
                 selectedLinks = emptyList(),
                 linksLoading = true,
                 linksError = null,
@@ -391,6 +419,24 @@ class ClientsViewModel @Inject constructor(
                 .onFailure { e ->
                     _state.update { it.copy(linksLoading = false, linksError = e.message) }
                 }
+        }
+        val profile = repo.activeProfileId.value
+        viewModelScope.launch {
+            if (!panelVersionAtLeast(repo.panelVersion(), 3, 12, 0)) return@launch
+            _state.update { state ->
+                if (state.selectedClientEmail == email && repo.activeProfileId.value == profile) {
+                    state.copy(panel3120 = true)
+                } else state
+            }
+            if (client == null || client.inboundIds.isEmpty() || repo.activeProfileId.value != profile) return@launch
+            val supported = repo.listInbounds().getOrNull().orEmpty().any {
+                it.protocol == "wireguard" && it.id in client.inboundIds
+            }
+            _state.update { state ->
+                if (state.selectedClientEmail == email && repo.activeProfileId.value == profile) {
+                    state.copy(wireGuardAvailable = supported)
+                } else state
+            }
         }
         // Subscription URL needs panel settings (token-readable on v3.3.0) —
         // fetch in parallel and degrade silently if unavailable (old panels).
@@ -417,10 +463,85 @@ class ClientsViewModel @Inject constructor(
         }
     }
 
+    private var historyJob: Job? = null
+
+    fun openClientHistory() {
+        val email = _state.value.selectedClientEmail ?: return
+        val profile = repo.activeProfileId.value
+        historyJob?.cancel()
+        _state.update { it.copy(historyOpen = true, history = null, historyError = null) }
+        historyJob = viewModelScope.launch {
+            val result = repo.clientUsageHistory(email)
+            _state.update { state ->
+                if (!state.historyOpen || state.selectedClientEmail != email || repo.activeProfileId.value != profile) {
+                    return@update state
+                }
+                result.fold(
+                    onSuccess = { state.copy(history = it) },
+                    onFailure = { state.copy(historyError = it.localizedMessage ?: it.toString()) },
+                )
+            }
+        }
+    }
+
+    fun closeClientHistory() {
+        historyJob?.cancel()
+        _state.update { it.copy(historyOpen = false, history = null, historyError = null) }
+    }
+
+    fun openWireGuardDevices() {
+        if (!_state.value.wireGuardAvailable) return
+        _state.update { it.copy(wireGuardOpen = true) }
+        refreshWireGuardDevices()
+    }
+
+    fun closeWireGuardDevices() {
+        if (_state.value.wireGuardBusy) return
+        _state.update { it.copy(wireGuardOpen = false, wireGuardDevices = null, wireGuardError = null) }
+    }
+
+    fun refreshWireGuardDevices() = wireGuardRequest { repo.wireGuardDevices(it) }
+
+    fun addWireGuardDevice(name: String) = wireGuardRequest { repo.addWireGuardDevice(it, name) }
+
+    fun setWireGuardDeviceLimit(limit: Int) = wireGuardRequest { repo.setWireGuardDeviceLimit(it, limit) }
+
+    fun updateWireGuardDevice(id: String, patch: WireGuardDevicePatch) =
+        wireGuardRequest { repo.updateWireGuardDevice(it, id, patch) }
+
+    fun deleteWireGuardDevice(id: String) = wireGuardRequest { repo.deleteWireGuardDevice(it, id) }
+
+    private fun wireGuardRequest(request: suspend (String) -> Result<WireGuardDevices>) {
+        val current = _state.value
+        val email = current.selectedClientEmail ?: return
+        if (!current.wireGuardOpen || current.wireGuardBusy) return
+        val profile = repo.activeProfileId.value
+        _state.update { it.copy(wireGuardBusy = true, wireGuardError = null) }
+        viewModelScope.launch {
+            if (repo.activeProfileId.value != profile) return@launch
+            val result = request(email)
+            _state.update { state ->
+                if (!state.wireGuardOpen || state.selectedClientEmail != email || repo.activeProfileId.value != profile) {
+                    return@update state
+                }
+                result.fold(
+                    onSuccess = { state.copy(wireGuardBusy = false, wireGuardDevices = it) },
+                    onFailure = { state.copy(wireGuardBusy = false, wireGuardError = it.localizedMessage ?: it.toString()) },
+                )
+            }
+        }
+    }
+
     fun closeShareSheet() {
+        closeClientHistory()
         _state.update {
             it.copy(
                 selectedClientEmail = null,
+                wireGuardAvailable = false,
+                wireGuardOpen = false,
+                wireGuardBusy = false,
+                wireGuardDevices = null,
+                wireGuardError = null,
                 selectedLinks = emptyList(),
                 linksLoading = false,
                 linksError = null,
@@ -803,11 +924,14 @@ class ClientsViewModel @Inject constructor(
 
     fun openHwids(email: String) {
         _state.update {
-            it.copy(hwidEmail = email, hwids = emptyList(), hwidsLoading = true, hwidsUnsupported = false)
+            it.copy(hwidEmail = email, hwids = emptyList(), hwidsLoading = true, hwidsUnsupported = false, hwidBlockSupported = false, updatingHwidId = null)
         }
         viewModelScope.launch {
+            val profile = repo.activeProfileId.value
             val r = repo.listClientHwids(email)
-            r.onSuccess { list -> _state.update { it.copy(hwids = list, hwidsLoading = false) } }
+            val canBlock = r.isSuccess && panelVersionAtLeast(repo.panelVersion(), 3, 12, 0)
+            if (repo.activeProfileId.value != profile || _state.value.hwidEmail != email) return@launch
+            r.onSuccess { list -> _state.update { it.copy(hwids = list, hwidsLoading = false, hwidBlockSupported = canBlock) } }
                 .onFailure { e ->
                     _state.update {
                         it.copy(
@@ -817,6 +941,29 @@ class ClientsViewModel @Inject constructor(
                         )
                     }
                 }
+        }
+    }
+
+    fun setHwidBlocked(id: Int, blocked: Boolean) {
+        val snapshot = _state.value
+        val email = snapshot.hwidEmail ?: return
+        if (!snapshot.hwidBlockSupported || snapshot.updatingHwidId != null) return
+        val profile = repo.activeProfileId.value
+        _state.update { it.copy(updatingHwidId = id) }
+        viewModelScope.launch {
+            if (repo.activeProfileId.value != profile) return@launch
+            val result = repo.setHwidBlocked(email, id, blocked)
+            _state.update { state ->
+                if (state.hwidEmail != email || repo.activeProfileId.value != profile) return@update state
+                result.fold(
+                    onSuccess = {
+                        state.copy(updatingHwidId = null, hwids = state.hwids.map {
+                            if (it.id == id) it.copy(blocked = blocked) else it
+                        })
+                    },
+                    onFailure = { state.copy(updatingHwidId = null, transientMessage = it.localizedMessage) },
+                )
+            }
         }
     }
 

@@ -9,6 +9,14 @@ and tagged `v26.10.21b77`.
 
 🇷🇺 [Версия на русском](CHANGELOG.ru.md)
 
+## [26.11.30.85] — 2026-11-30
+
+### Added
+- **WireGuard devices** (panel 3.12.0): manage a client’s devices, set the device limit, and copy or show a QR code for each device’s subscription.
+- **Client history** (panel 3.12.0): lifetime and current traffic, usage per node, past cycles, and change history.
+- **Subscription devices** (panel 3.12.0): block and unblock a device by HWID.
+- **Nodes** (panel 3.12.0): live upload and download rates, and confirmed remote restarts of Xray or the panel.
+
 ## [26.11.30.83] — 2026-11-30
 
 ### Added

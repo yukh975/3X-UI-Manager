@@ -14,6 +14,12 @@ import net.yukh.xui.data.api.dto.ApiAck
 import net.yukh.xui.data.api.dto.ApiToken
 import net.yukh.xui.data.api.dto.Client
 import net.yukh.xui.data.api.dto.ClientHwid
+import net.yukh.xui.data.api.dto.ClientHwidBlock
+import net.yukh.xui.data.api.dto.ClientUsageHistory
+import net.yukh.xui.data.api.dto.WireGuardDeviceLimit
+import net.yukh.xui.data.api.dto.WireGuardDeviceName
+import net.yukh.xui.data.api.dto.WireGuardDevicePatch
+import net.yukh.xui.data.api.dto.WireGuardDevices
 import net.yukh.xui.data.api.dto.ClientCreatePayload
 import net.yukh.xui.data.api.dto.ClientModel
 import net.yukh.xui.data.api.dto.EnableRequest
@@ -503,6 +509,31 @@ class PanelRepository @Inject constructor(
 
     suspend fun clearClientIps(email: String): Result<Unit> =
         authedAck { it.clearClientIps(email) }
+
+    suspend fun clientUsageHistory(email: String): Result<ClientUsageHistory> =
+        authedData { it.clientUsageHistory(email) }
+
+    suspend fun setHwidBlocked(email: String, id: Int, blocked: Boolean): Result<Unit> =
+        authedAck { it.setHwidBlocked(email, id, ClientHwidBlock(blocked)) }
+
+    suspend fun restartNodeXray(id: Int): Result<Unit> = authedAck { it.restartNodeXray(id) }
+
+    suspend fun restartNodePanel(id: Int): Result<Unit> = authedAck { it.restartNodePanel(id) }
+
+    suspend fun wireGuardDevices(email: String): Result<WireGuardDevices> =
+        authedData { it.wireGuardDevices(email) }
+
+    suspend fun addWireGuardDevice(email: String, name: String): Result<WireGuardDevices> =
+        authedData { it.addWireGuardDevice(email, WireGuardDeviceName(name)) }
+
+    suspend fun setWireGuardDeviceLimit(email: String, limit: Int): Result<WireGuardDevices> =
+        authedData { it.setWireGuardDeviceLimit(email, WireGuardDeviceLimit(limit)) }
+
+    suspend fun updateWireGuardDevice(email: String, id: String, patch: WireGuardDevicePatch): Result<WireGuardDevices> =
+        authedData { it.updateWireGuardDevice(email, id, patch) }
+
+    suspend fun deleteWireGuardDevice(email: String, id: String): Result<WireGuardDevices> =
+        authedData { it.deleteWireGuardDevice(email, id) }
 
     // ---- Subscription devices (HWID, panel v3.7.0) -------------------------
 

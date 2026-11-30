@@ -17,6 +17,7 @@ import net.yukh.xui.data.json.asObject
 import net.yukh.xui.data.json.string
 import net.yukh.xui.data.repo.PanelRepository
 import net.yukh.xui.data.repo.isUnsupportedByPanel
+import net.yukh.xui.data.repo.panelVersionAtLeast
 import net.yukh.xui.data.repo.ServerTraffic
 import net.yukh.xui.ui.screen.xrayedit.loadXrayConfig
 
@@ -33,6 +34,8 @@ data class NodesUiState(
     // its panelVersion differs. Empty until fetched.
     val latestVersion: String = "",
     val updatingIds: Set<Int> = emptySet(),
+    val restartingIds: Set<Int> = emptySet(),
+    val panel3120: Boolean = false,
     // Proxied traffic this month per node id (Σ up+down of that node's inbounds).
     val trafficByNode: Map<Int, ServerTraffic> = emptyMap(),
     // Node mTLS dialog
@@ -104,7 +107,10 @@ class NodesViewModel @Inject constructor(
         // The Nodes screen doesn't poll, so reload it when the active panel
         // profile changes (the user switched panels).
         viewModelScope.launch {
-            repo.activeProfileId.drop(1).collect { load(force = true) }
+            repo.activeProfileId.drop(1).collect {
+                _state.update { NodesUiState() }
+                load(force = true)
+            }
         }
     }
 
@@ -112,10 +118,13 @@ class NodesViewModel @Inject constructor(
         if (_state.value.refreshing) return
         val firstLoad = _state.value.items.isEmpty() && _state.value.error == null
         _state.update { it.copy(refreshing = true, loading = it.loading || firstLoad, error = if (force) null else it.error) }
+        val profile = repo.activeProfileId.value
         viewModelScope.launch {
-            repo.listNodes()
-                .onSuccess { list ->
-                    _state.update { it.copy(items = list.sortedBy { n -> n.id }, loading = false, refreshing = false, error = null) }
+            val result = repo.listNodes()
+            val supportsLiveNodes = result.isSuccess && panelVersionAtLeast(repo.panelVersion(), 3, 12, 0)
+            if (repo.activeProfileId.value != profile) return@launch
+            result.onSuccess { list ->
+                    _state.update { it.copy(items = list.sortedBy { n -> n.id }, loading = false, refreshing = false, error = null, panel3120 = supportsLiveNodes) }
                 }
                 .onFailure { e ->
                     _state.update {
@@ -140,6 +149,39 @@ class NodesViewModel @Inject constructor(
             repo.monthlyTrafficByServer().onSuccess { byServer ->
                 _state.update { it.copy(trafficByNode = byServer) }
             }
+        }
+    }
+
+    suspend fun refreshLiveNodes() {
+        if (!_state.value.panel3120 || _state.value.refreshing) return
+        val profile = repo.activeProfileId.value
+        val result = repo.listNodes()
+        if (repo.activeProfileId.value != profile || _state.value.refreshing) return
+        _state.update { state ->
+            result.fold(
+                onSuccess = { state.copy(items = it.sortedBy(Node::id)) },
+                onFailure = { state.copy(items = state.items.map { node -> node.copy(heartbeatAgeMillis = null) }) },
+            )
+        }
+    }
+
+    fun restartNode(node: Node, panel: Boolean) {
+        val state = _state.value
+        if (!state.panel3120 || node.id in state.restartingIds || node.id in state.updatingIds ||
+            state.items.none { it.id == node.id && it.online && it.enable && !it.transitive }) return
+        val profile = repo.activeProfileId.value
+        _state.update { it.copy(restartingIds = it.restartingIds + node.id) }
+        viewModelScope.launch {
+            if (repo.activeProfileId.value != profile) return@launch
+            val result = if (panel) repo.restartNodePanel(node.id) else repo.restartNodeXray(node.id)
+            if (repo.activeProfileId.value != profile) return@launch
+            _state.update {
+                it.copy(
+                    restartingIds = it.restartingIds - node.id,
+                    transientMessage = result.exceptionOrNull()?.localizedMessage ?: "Node restart requested",
+                )
+            }
+            refreshLiveNodes()
         }
     }
 

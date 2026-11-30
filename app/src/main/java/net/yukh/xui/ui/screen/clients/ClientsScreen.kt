@@ -308,8 +308,13 @@ fun ClientsScreen(
             onDelete = { vm.deleteClient(selectedEmail) },
             onIpLog = { vm.openIpLog(selectedEmail); vm.closeShareSheet() },
             onResetTraffic = { vm.resetClientTraffic(selectedEmail) },
+            onWireGuardDevices = if (state.wireGuardAvailable) vm::openWireGuardDevices else null,
+            onHistory = if (state.panel3120) vm::openClientHistory else null,
         )
     }
+
+    if (state.historyOpen) ClientHistoryDialog(state, vm)
+    if (state.wireGuardOpen) WireGuardDevicesDialog(state, vm)
 
     state.ipLogEmail?.let { email ->
         AlertDialog(
@@ -351,6 +356,19 @@ fun ClientsScreen(
     }
 
     state.hwidEmail?.let { email ->
+        var pendingBlock by remember(email) { mutableStateOf<Pair<Int, Boolean>?>(null) }
+        pendingBlock?.let { (id, blocked) ->
+            AlertDialog(
+                onDismissRequest = { pendingBlock = null },
+                title = { Text(tr(if (blocked) "Block subscription device?" else "Unblock subscription device?")) },
+                confirmButton = {
+                    TextButton(onClick = { pendingBlock = null; vm.setHwidBlocked(id, blocked) }) {
+                        Text(tr(if (blocked) "Block" else "Unblock"))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { pendingBlock = null }) { Text(tr("Cancel")) } },
+            )
+        }
         AlertDialog(
             onDismissRequest = vm::closeHwids,
             title = { Text("${tr("Devices")} · $email") },
@@ -375,6 +393,7 @@ fun ClientsScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    if (d.blocked) Text(tr("Blocked"), color = MaterialTheme.colorScheme.error)
                                     if (d.fingerprint.isNotBlank()) {
                                         Text(
                                             "${tr("Device fingerprint")}: ${d.fingerprint}",
@@ -384,14 +403,25 @@ fun ClientsScreen(
                                         )
                                     }
                                 }
-                                TextButton(onClick = { vm.removeHwid(d.id) }) { Text(tr("Remove")) }
+                                Column {
+                                    if (state.hwidBlockSupported) {
+                                        TextButton(
+                                            enabled = state.updatingHwidId == null,
+                                            onClick = { pendingBlock = d.id to !d.blocked },
+                                        ) { Text(tr(if (d.blocked) "Unblock" else "Block")) }
+                                    }
+                                    TextButton(
+                                        enabled = state.updatingHwidId == null,
+                                        onClick = { vm.removeHwid(d.id) },
+                                    ) { Text(tr("Remove")) }
+                                }
                             }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = vm::clearHwids, enabled = state.hwids.isNotEmpty()) { Text(tr("Clear")) }
+                TextButton(onClick = vm::clearHwids, enabled = state.hwids.isNotEmpty() && state.updatingHwidId == null) { Text(tr("Clear")) }
             },
             dismissButton = { TextButton(onClick = vm::closeHwids) { Text(tr("Close")) } },
         )

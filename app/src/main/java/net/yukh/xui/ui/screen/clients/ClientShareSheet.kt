@@ -83,6 +83,8 @@ fun ClientShareSheet(
     onDelete: () -> Unit,
     onIpLog: () -> Unit,
     onResetTraffic: () -> Unit,
+    onWireGuardDevices: (() -> Unit)? = null,
+    onHistory: (() -> Unit)? = null,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
@@ -169,6 +171,17 @@ fun ClientShareSheet(
                             )
                         }
                     }
+                }
+            }
+
+            if (onHistory != null) {
+                OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Client history"))
+                }
+            }
+            if (onWireGuardDevices != null) {
+                OutlinedButton(onClick = onWireGuardDevices, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("WireGuard devices"))
                 }
             }
 
@@ -332,7 +345,7 @@ private fun ConnectionItem(
 }
 
 @Composable
-private fun QrAndLink(content: String, context: Context) {
+internal fun QrAndLink(content: String, context: Context) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         QrCard(content = content)
         LinkRow(content = content, context = context)
