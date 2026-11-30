@@ -9,6 +9,11 @@ and tagged `v26.10.21b77`.
 
 🇷🇺 [Версия на русском](CHANGELOG.ru.md)
 
+## [26.11.30.83] — 2026-11-30
+
+### Added
+- **Keep client usage on scheduled inbound resets** (panel 3.12.0): the inbound editor can reset the inbound totals while keeping each client’s traffic counters.
+
 ## [26.11.18.82] — 2026-11-18
 
 ### Added
