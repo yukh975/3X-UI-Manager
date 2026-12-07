@@ -92,8 +92,8 @@ android {
         targetSdk = 35
         // Literals stamped by scripts/stamp-version.sh: F-Droid rebuilds later, and
         // its checkupdates reads them from this file at the tag.
-        versionCode = 1000085
-        versionName = "26.11.30.85"
+        versionCode = 1000086
+        versionName = "26.12.7.86"
         System.getenv("CI_COMMIT_TAG")?.let { tag ->
             check(tag == "v" + versionName && versionCode == buildVersionCode(tag)) {
                 "tag $tag does not match versionName $versionName / versionCode $versionCode; run scripts/stamp-version.sh"
@@ -217,4 +217,12 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+}
+
+// F-Droid rebuilds the APK and verifies it with our signature. ART profiles
+// have differed between builders even when the remaining APK entries match.
+tasks.configureEach {
+    if (name.contains("FdroidRelease") && name.contains("ArtProfile")) {
+        enabled = false
+    }
 }

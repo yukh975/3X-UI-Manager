@@ -141,6 +141,13 @@ build:fdroid:
         echo ">>> Keystore decoded ($(wc -c < "$RELEASE_KEYSTORE_FILE") bytes)"
       fi
     - gradle assembleFdroidRelease --no-daemon --stacktrace --warning-mode=summary
+    - |
+      APK=app/build/outputs/apk/fdroid/release/3x-ui-manager-fdroid-release.apk
+      CONTENTS="$(jar tf "$APK")"
+      if printf '%s\n' "$CONTENTS" | grep -Eq '^assets/dexopt/baseline\.profm?$'; then
+        echo "Unexpected ART profile in F-Droid APK"
+        exit 1
+      fi
     - rm -f "$RELEASE_KEYSTORE_FILE"
     - |
       PKG_VERSION="$(sed -n 's/^ *versionName = "\([^"]*\)"$/\1/p' app/build.gradle.kts)"

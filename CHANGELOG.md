@@ -9,6 +9,11 @@ and tagged `v26.10.21b77`.
 
 🇷🇺 [Версия на русском](CHANGELOG.ru.md)
 
+## [26.12.7.86] — 2026-12-07
+
+### Fixed
+- Make the F-Droid APK reproducible by omitting unstable ART baseline profiles.
+
 ## [26.11.30.85] — 2026-11-30
 
 ### Added
