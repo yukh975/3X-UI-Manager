@@ -9,6 +9,11 @@ and tagged `v26.10.21b77`.
 
 🇷🇺 [Версия на русском](CHANGELOG.ru.md)
 
+## [26.12.7.87] — 2026-12-07
+
+### Added
+- The About screen now links to Twinbox, an IPTV and network video player for Android.
+
 ## [26.12.7.86] — 2026-12-07
 
 ### Fixed

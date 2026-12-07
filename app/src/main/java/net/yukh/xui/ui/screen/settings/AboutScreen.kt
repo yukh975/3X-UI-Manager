@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -151,6 +152,13 @@ fun AboutScreen(onClose: () -> Unit) {
                         title = "TermiPort",
                         subtitle = tr("SSH terminal for Android and iOS"),
                         onClick = { uriHandler.openUri("https://termiport.com") },
+                    )
+                    HorizontalDivider()
+                    ProjectRow(
+                        icon = Icons.Outlined.PlayArrow,
+                        title = "Twinbox",
+                        subtitle = tr("IPTV and network video player for Android"),
+                        onClick = { uriHandler.openUri("https://twinbox.yukh.net/") },
                     )
                     HorizontalDivider()
                     ProjectRow(
