@@ -2,6 +2,12 @@
 
 通过 REST API 管理 [3x-ui](https://github.com/MHSanaei/3x-ui) 面板的原生移动客户端——随时随地查看仪表盘、入站、客户端（支持二维码分享）、节点和 Xray 配置。**多实例：连接多个面板，并在同一个应用内随时切换。**
 
+> **参与 3X-UI Manager 的 Google Play 封闭测试**
+>
+> 我们正在筹备将 Android 版上架 Google Play，近期会招募封闭测试志愿者。我们需要至少 12 位测试者连续 14 天保持参与测试，在日常使用中体验应用并反馈意见。完成测试后，我们就可以申请正式发布权限。
+>
+> [关注讨论，获取招募通知](https://github.com/yukh975/3X-UI-Manager/discussions/17)
+
 > ✅ **兼容至 3x-ui v3.10.0 的面板。** 应用使用面板稳定的 REST API，因此面板发布新版本**并不**需要新版应用——面板升级后无需等待应用更新（少数例外会在应用的发行说明中注明）。面板 **3.10.0** 就是例外之一：创建 Shadowsocks 入站和 MASQUE 支持需要应用 **v0.15.1** 或更高版本。
 
 本分支（`main`）为 **Android** 应用（Kotlin + Jetpack Compose），直接在仓库根目录构建。
