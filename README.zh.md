@@ -4,9 +4,11 @@
 
 > **参与 3X-UI Manager 的 Google Play 封闭测试**
 >
-> 我们正在筹备将 Android 版上架 Google Play，近期会招募封闭测试志愿者。我们需要至少 12 位测试者连续 14 天保持参与测试，在日常使用中体验应用并反馈意见。完成测试后，我们就可以申请正式发布权限。
+> 我们特别欢迎经常使用 3X-UI Manager 的用户参加。需要至少 12 位测试者连续参与测试满 14 天。可使用手机、平板电脑或 Android TV。
 >
-> [关注讨论，获取招募通知](https://github.com/yukh975/3X-UI-Manager/discussions/17)
+> 无需邀请。请使用同一个 Google 账号[加入群组](https://groups.google.com/g/3x-ui-manager-alpha)、[加入测试](https://play.google.com/apps/testing/net.yukh.manager3xui)，然后[从 Google Play 安装应用](https://play.google.com/store/apps/details?id=net.yukh.manager3xui)。
+>
+> 欢迎[在 GitHub 上反馈](https://github.com/yukh975/3X-UI-Manager/discussions/17)哪些功能好用、哪里不方便、遇到了哪些错误。即使是已经习惯的小问题，也值得告诉我们。请勿公开服务器地址、令牌或客户端信息。
 
 > ✅ **兼容至 3x-ui v3.10.0 的面板。** 应用使用面板稳定的 REST API，因此面板发布新版本**并不**需要新版应用——面板升级后无需等待应用更新（少数例外会在应用的发行说明中注明）。面板 **3.10.0** 就是例外之一：创建 Shadowsocks 入站和 MASQUE 支持需要应用 **v0.15.1** 或更高版本。
 

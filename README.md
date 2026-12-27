@@ -2,11 +2,13 @@
 
 Native mobile clients for managing [3x-ui](https://github.com/MHSanaei/3x-ui) panels over the REST API — dashboard, inbounds, clients (with QR sharing), nodes, and the Xray config, on the go. **Multi-instance: connect to several panels and switch between them from one app.**
 
-> **Help test 3X-UI Manager on Google Play**
+> **Test 3X-UI Manager on Google Play**
 >
-> We’re preparing the Android app for Google Play and will soon invite volunteers to a closed test. We need at least 12 people to stay enrolled for 14 consecutive days, use the app in their usual workflows and tell us what works and what needs fixing. After the test, we can apply for production access.
+> Already using 3X-UI Manager? We’d especially value your feedback. We need at least 12 testers to stay enrolled for 14 consecutive days. You can use a phone, tablet or Android TV.
 >
-> [Follow the discussion for sign-up instructions](https://github.com/yukh975/3X-UI-Manager/discussions/17)
+> [Join the group](https://groups.google.com/g/3x-ui-manager-alpha) without an invitation, [enroll in the test](https://play.google.com/apps/testing/net.yukh.manager3xui) and [install the app from Google Play](https://play.google.com/store/apps/details?id=net.yukh.manager3xui). Use the same Google account for all three steps.
+>
+> [Tell us on GitHub](https://github.com/yukh975/3X-UI-Manager/discussions/17) what works well, what slows you down and which bugs you’ve noticed. Even small annoyances you’ve grown used to matter. Keep server addresses, tokens and client details private.
 
 > ✅ **Compatible with 3x-ui panels up to v3.10.0.** The app speaks the panel's stable REST API, so a new panel release does **not** require a new app version — no need to wait for an app update when the panel bumps (the rare exceptions are noted in this app's release notes). Panel **3.10.0** is one: creating Shadowsocks inbounds and MASQUE support need app **v0.15.1** or newer.
 
