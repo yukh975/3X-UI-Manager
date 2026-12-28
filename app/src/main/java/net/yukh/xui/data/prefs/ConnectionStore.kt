@@ -1,5 +1,6 @@
 package net.yukh.xui.data.prefs
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -46,18 +47,18 @@ class ConnectionStore @Inject constructor(
         val migrated = listOf(profile.ensureId())
         saveProfiles(migrated)
         setActiveId(migrated.first().id)
-        prefs.edit().remove(KEY_PROFILE).apply()
+        prefs.edit { remove(KEY_PROFILE) }
         return migrated
     }
 
     fun saveProfiles(profiles: List<ConnectionProfile>) {
-        prefs.edit().putString(KEY_PROFILES, json.encodeToString(profiles)).apply()
+        prefs.edit { putString(KEY_PROFILES, json.encodeToString(profiles)) }
     }
 
     fun getActiveId(): String? = prefs.getString(KEY_ACTIVE_ID, null)
 
     fun setActiveId(id: String) {
-        prefs.edit().putString(KEY_ACTIVE_ID, id).apply()
+        prefs.edit { putString(KEY_ACTIVE_ID, id) }
     }
 
     /** The active profile (or the first saved, or null). Kept for callers that
@@ -68,7 +69,7 @@ class ConnectionStore @Inject constructor(
     }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 
     private fun ConnectionProfile.ensureId(): ConnectionProfile =

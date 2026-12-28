@@ -1,5 +1,14 @@
 package net.yukh.xui.ui.screen.paneladmin
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import net.yukh.xui.ui.qr.PanelQr
+import net.yukh.xui.ui.qr.qrImageBitmap
+import net.yukh.xui.ui.format.formatDate
+import net.yukh.xui.i18n.LocalAppLanguage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -51,6 +59,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.api.dto.ApiToken
 import androidx.compose.material3.RadioButton
 import net.yukh.xui.data.api.dto.ApiTokenScope
@@ -66,6 +75,15 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() } }
     LaunchedEffect(state.error) { state.error?.let { snackbar.showSnackbar(it); vm.dismissError() } }
 
+    var advanced by remember { mutableStateOf(false) }
+    var credentialsChanged by remember { mutableStateOf(false) }
+    var tokenChanges by remember { mutableStateOf(emptySet<PanelBot>()) }
+    val dirty = vm.dirty(state) || credentialsChanged || tokenChanges.isNotEmpty()
+    val close = net.yukh.xui.ui.components.discardGuard(dirty, onClose)
+    if (advanced) {
+        PanelTools(vm.repo) { advanced = false; vm.loadSubscription() }
+        return
+    }
     var showRestart by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ApiToken?>(null) }
@@ -74,9 +92,9 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text(tr("Panel admin")) },
+                title = { Text(tr("Panel admin"), style = MaterialTheme.typography.titleMedium) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close")) }
+                    IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close")) }
                 },
             )
         },
@@ -87,9 +105,12 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            OutlinedButton({ advanced = true }, enabled = !dirty && !state.busy) {
+                Text(tr("Subscriptions, hosts and alerts"))
+            }
             // ---- Admin account ----
             SectionTitle(tr("Admin account"))
-            CredentialsCard(busy = state.busy, onChange = vm::changeCredentials)
+            CredentialsCard(onDirty = { credentialsChanged = it }, busy = state.busy, onChange = vm::changeCredentials)
 
             // ---- API tokens ----
             SectionTitle(tr("API tokens"))
@@ -132,10 +153,10 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Announcement shown as a banner on the subscription info page. Leave empty for none."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(
+                    FormTextField(
                         value = state.subAnnounce,
                         onValueChange = vm::setSubAnnounce,
-                        label = { Text(tr("Announcement")) },
+                        label = tr("Announcement"),
                         enabled = state.subLoaded && !state.busy,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -151,20 +172,20 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Address shown in the From header of panel emails. Leave empty to use the SMTP username."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(
+                    FormTextField(
                         value = state.smtpFrom,
                         onValueChange = vm::setSmtpFrom,
-                        label = { Text(tr("From address")) },
-                        placeholder = { Text("panel@example.com") },
+                        label = tr("From address"),
+                        hint = "panel@example.com",
                         singleLine = true,
                         enabled = state.subLoaded && !state.busy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    FormTextField(
                         value = state.smtpFromName,
                         onValueChange = vm::setSmtpFromName,
-                        label = { Text(tr("Sender name")) },
+                        label = tr("Sender name"),
                         singleLine = true,
                         enabled = state.subLoaded && !state.busy,
                         modifier = Modifier.fillMaxWidth(),
@@ -185,11 +206,11 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    FormTextField(
                         value = state.ipLimitAllowlist,
                         onValueChange = vm::setIpLimitAllowlist,
-                        label = { Text(tr("IP limit allowlist")) },
-                        placeholder = { Text("203.0.113.7, 198.51.100.0/24") },
+                        label = tr("IP limit allowlist"),
+                        hint = "203.0.113.7, 198.51.100.0/24",
                         enabled = state.subLoaded && !state.busy,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -206,10 +227,10 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Consecutive failed probes before an \"outbound down\" alert fires. 1 = alert on the first failure."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(
+                    FormTextField(
                         value = state.outboundDownThreshold,
                         onValueChange = vm::setOutboundDownThreshold,
-                        label = { Text(tr("Outbound-down threshold")) },
+                        label = tr("Outbound-down threshold"),
                         singleLine = true,
                         enabled = state.subLoaded && !state.busy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -232,6 +253,7 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
 
             // ---- Telegram bot ----
             BotCard(
+                onDirty = { key, changed -> tokenChanges = if (changed) tokenChanges + key else tokenChanges - key },
                 bot = PanelBot.Telegram,
                 title = tr("Telegram bot"),
                 settings = state.telegram,
@@ -243,6 +265,7 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
 
             // ---- Discord bot ----
             BotCard(
+                onDirty = { key, changed -> tokenChanges = if (changed) tokenChanges + key else tokenChanges - key },
                 bot = PanelBot.Discord,
                 title = tr("Discord bot"),
                 settings = state.discord,
@@ -276,7 +299,10 @@ fun PanelAdminScreen(onClose: () -> Unit, vm: PanelAdminViewModel = hiltViewMode
         )
     }
 
-    state.newToken?.let { tok -> NewTokenDialog(tok, onDismiss = vm::dismissNewToken) }
+    state.newToken?.let { tok ->
+        DisposableEffect(tok) { onDispose { vm.dismissNewToken() } }
+        NewTokenDialog(tok, state.issuedFor, onDismiss = vm::dismissNewToken)
+    }
 
     deleteTarget?.let { t ->
         ConfirmDialog(
@@ -323,19 +349,19 @@ private fun HostsCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            FormTextField(
                 value = hosts.listen, onValueChange = { onChange(hosts.copy(listen = it)) },
-                label = { Text(tr("Listen IP")) }, singleLine = true, enabled = editable,
+                label = tr("Listen IP"), singleLine = true, enabled = editable,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = hosts.domain, onValueChange = { onChange(hosts.copy(domain = it)) },
-                label = { Text(tr("Domain")) }, singleLine = true, enabled = editable,
+                label = tr("Domain"), singleLine = true, enabled = editable,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = hosts.port, onValueChange = { onChange(hosts.copy(port = it.filter(Char::isDigit).take(5))) },
-                label = { Text(tr("Port")) }, singleLine = true, enabled = editable,
+                label = tr("Port"), singleLine = true, enabled = editable,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -348,6 +374,7 @@ private fun HostsCard(
 
 @Composable
 private fun BotCard(
+    onDirty: (PanelBot, Boolean) -> Unit,
     bot: PanelBot,
     title: String,
     settings: PanelBotSettings,
@@ -358,6 +385,7 @@ private fun BotCard(
 ) {
     var tokenText by remember { mutableStateOf("") }
     var clearArmed by remember { mutableStateOf(false) }
+    LaunchedEffect(tokenText,clearArmed) { onDirty(bot,tokenText.isNotEmpty() || clearArmed) }
     val editable = loaded && !busy
 
     SectionTitle(title)
@@ -387,11 +415,11 @@ private fun BotCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            FormTextField(
                 value = tokenText,
                 onValueChange = { tokenText = it; if (it.isNotBlank()) clearArmed = false },
-                label = { Text(tr("Bot token")) },
-                placeholder = { Text(if (settings.tokenConfigured) tr("Configured") else "") },
+                label = tr("Bot token"),
+                hint = if (settings.tokenConfigured) tr("Configured") else "",
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 enabled = editable,
@@ -407,58 +435,58 @@ private fun BotCard(
                     Text(tr("Clear the stored token"))
                 }
             }
-            OutlinedTextField(
+            FormTextField(
                 value = settings.recipient, onValueChange = { onChange(settings.copy(recipient = it)) },
-                label = { Text(if (bot == PanelBot.Telegram) tr("Chat ID") else tr("Channel ID")) },
+                label = if (bot == PanelBot.Telegram) tr("Chat ID") else tr("Channel ID"),
                 singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth(),
             )
             if (bot == PanelBot.Telegram) {
-                OutlinedTextField(
+                FormTextField(
                     value = settings.apiServer, onValueChange = { onChange(settings.copy(apiServer = it)) },
-                    label = { Text(tr("API server (optional)")) }, placeholder = { Text("https://api.example.com") },
+                    label = tr("API server (optional)"), hint = "https://api.example.com",
                     singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = settings.proxy, onValueChange = { onChange(settings.copy(proxy = it)) },
-                    label = { Text(tr("Proxy (optional)")) }, singleLine = true, enabled = editable,
+                    label = tr("Proxy (optional)"), singleLine = true, enabled = editable,
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                OutlinedTextField(
+                FormTextField(
                     value = settings.adminIds, onValueChange = { onChange(settings.copy(adminIds = it)) },
-                    label = { Text(tr("Admin IDs (optional)")) }, singleLine = true, enabled = editable,
+                    label = tr("Admin IDs (optional)"), singleLine = true, enabled = editable,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            OutlinedTextField(
+            FormTextField(
                 value = settings.language, onValueChange = { onChange(settings.copy(language = it)) },
-                label = { Text(tr("Bot language")) }, placeholder = { Text("en-US") },
+                label = tr("Bot language"), hint = "en-US",
                 singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = settings.schedule, onValueChange = { onChange(settings.copy(schedule = it)) },
-                label = { Text(tr("Report schedule")) }, placeholder = { Text("@daily") },
+                label = tr("Report schedule"), hint = "@daily",
                 singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth(),
             )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(tr("Send backup on report"), modifier = Modifier.weight(1f))
                 Switch(checked = settings.backup, onCheckedChange = { onChange(settings.copy(backup = it)) }, enabled = editable)
             }
-            OutlinedTextField(
+            FormTextField(
                 value = settings.cpu, onValueChange = { onChange(settings.copy(cpu = it.filter(Char::isDigit).take(3))) },
-                label = { Text(tr("CPU alert threshold, %")) }, singleLine = true, enabled = editable,
+                label = tr("CPU alert threshold, %"), singleLine = true, enabled = editable,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = settings.memory, onValueChange = { onChange(settings.copy(memory = it.filter(Char::isDigit).take(3))) },
-                label = { Text(tr("Memory alert threshold, %")) }, singleLine = true, enabled = editable,
+                label = tr("Memory alert threshold, %"), singleLine = true, enabled = editable,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = settings.events, onValueChange = { onChange(settings.copy(events = it)) },
-                label = { Text(tr("Events (comma-separated)")) }, placeholder = { Text("login.attempt,cpu.high") },
+                label = tr("Events (comma-separated)"), hint = "login.attempt,cpu.high",
                 enabled = editable, modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(
@@ -470,12 +498,13 @@ private fun BotCard(
 }
 
 @Composable
-private fun CredentialsCard(busy: Boolean, onChange: (String, String, String, String) -> Unit) {
+private fun CredentialsCard(onDirty: (Boolean) -> Unit, busy: Boolean, onChange: (String, String, String, String) -> Unit) {
     var oldU by remember { mutableStateOf("") }
     var oldP by remember { mutableStateOf("") }
     var newU by remember { mutableStateOf("") }
     var newP by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
+    LaunchedEffect(oldU, oldP, newU, newP) { onDirty(listOf(oldU,oldP,newU,newP).any { it.isNotEmpty() }) }
     val valid = oldU.isNotBlank() && oldP.isNotBlank() && newU.isNotBlank() && newP.isNotBlank()
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -515,7 +544,7 @@ private fun TokenRow(token: ApiToken, onToggle: (Boolean) -> Unit, onDelete: () 
             val detail = listOfNotNull(
                 tr(scopeLabel(token.scope)),
                 token.expiresAt.takeIf { it > 0 }?.let {
-                    (if (expired) tr("expired") else tr("until")) + " " + formatDate(it)
+                    (if (expired) tr("expired") else tr("until")) + " " + it.formatDate(LocalAppLanguage.current)
                 },
             ).joinToString(" · ")
             Text(
@@ -592,17 +621,18 @@ private fun scopeHelp(scope: String): String = when (scope) {
     else -> "Everything the panel API can do."
 }
 
-private fun formatDate(epochMs: Long): String =
-    java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(epochMs))
 
 @Composable
-private fun NewTokenDialog(token: ApiToken, onDismiss: () -> Unit) {
+private fun NewTokenDialog(token: ApiToken, url: String, onDismiss: () -> Unit) {
+    val qr = remember(token, url) { PanelQr.of(url, token.token) }
+    var show by remember(token) { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     AlertDialog(
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         onDismissRequest = onDismiss,
         title = { Text(tr("Token created")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Copy it now — it's shown only once and can't be retrieved later."),
                     style = MaterialTheme.typography.bodyMedium)
                 Card {
@@ -612,6 +642,19 @@ private fun NewTokenDialog(token: ApiToken, onDismiss: () -> Unit) {
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                }
+                if (qr != null) {
+                    OutlinedButton(onClick = { show = !show }) {
+                        Text(tr(if (show) "Hide QR code" else "Show QR code"))
+                    }
+                    if (show) {
+                        Text(tr("Anyone who scans this code gets the token's permissions."))
+                        Text(qr.url)
+                        val image = remember(qr) { runCatching { qrImageBitmap(qr.encode()) }.getOrNull() }
+                        if (image == null) Text(tr("QR code unavailable."))
+                        else Image(image, null, Modifier.align(Alignment.CenterHorizontally)
+                            .size(256.dp).background(androidx.compose.ui.graphics.Color.White).padding(16.dp))
+                    }
                 }
             }
         },
@@ -645,16 +688,16 @@ private fun ConfirmDialog(
 
 @Composable
 private fun Field(value: String, onChange: (String) -> Unit, label: String) {
-    OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+    FormTextField(
+        value = value, onValueChange = onChange, label = label, singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
 @Composable
 private fun PasswordField(value: String, onChange: (String) -> Unit, label: String) {
-    OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+    FormTextField(
+        value = value, onValueChange = onChange, label = label, singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         modifier = Modifier.fillMaxWidth(),

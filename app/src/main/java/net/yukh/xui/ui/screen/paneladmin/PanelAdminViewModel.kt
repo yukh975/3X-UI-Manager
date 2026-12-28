@@ -27,6 +27,7 @@ internal data class PanelAdminUiState(
     val busy: Boolean = false,
     /** A freshly created token — its plaintext value is shown once for copying. */
     val newToken: ApiToken? = null,
+    val issuedFor: String = "",
     val message: String? = null,
     val error: String? = null,
     // Panel settings (round-tripped through the full AllSetting object). The
@@ -53,7 +54,7 @@ internal data class PanelAdminUiState(
  */
 @HiltViewModel
 class PanelAdminViewModel @Inject constructor(
-    private val repo: PanelRepository,
+    internal val repo: PanelRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PanelAdminUiState())
@@ -61,6 +62,15 @@ class PanelAdminViewModel @Inject constructor(
 
     // Full settings object, kept verbatim so a save only changes the edited field.
     private var rawSettings: JsonObject? = null
+
+    internal fun dirty(s: PanelAdminUiState): Boolean {
+        val base = rawSettings ?: return false
+        return s.subLoaded && (s.subAnnounce != base.string("subAnnounce") ||
+            s.hosts != PanelHostsSettings.read(base) || s.telegram != PanelBotSettings.read(base,PanelBot.Telegram) ||
+            s.discord != PanelBotSettings.read(base,PanelBot.Discord) || s.smtpFrom != base.string("smtpFrom") ||
+            s.smtpFromName != base.string("smtpFromName") || s.ipLimitAllowlist != base.string("ipLimitAllowlist") ||
+            s.outboundDownThreshold != (base.int("outboundDownThreshold") ?: 3).toString())
+    }
 
     fun loadSubscription() {
         viewModelScope.launch {
@@ -263,9 +273,15 @@ class PanelAdminViewModel @Inject constructor(
         if (_state.value.busy || name.isBlank()) return
         _state.update { it.copy(busy = true, error = null, message = null) }
         viewModelScope.launch {
+            val panel = repo.profiles.value.firstOrNull { it.id == repo.activeProfileId.value }
+            val epoch = repo.connectionEpoch.value
             repo.createApiToken(name.trim(), scope, expiresAt)
                 .onSuccess { tok ->
-                    _state.update { it.copy(busy = false, newToken = tok) }
+                    if (repo.connectionEpoch.value != epoch || repo.locked.value) {
+                        _state.update { it.copy(busy = false) }
+                        return@onSuccess
+                    }
+                    _state.update { it.copy(busy = false, newToken = tok, issuedFor = panel?.baseUrl.orEmpty()) }
                     loadTokens()
                 }
                 .onFailure { e -> _state.update { it.copy(busy = false, error = e.message ?: "Couldn't create token") } }
@@ -293,7 +309,7 @@ class PanelAdminViewModel @Inject constructor(
         }
     }
 
-    fun dismissNewToken() = _state.update { it.copy(newToken = null) }
+    fun dismissNewToken() = _state.update { it.copy(newToken = null, issuedFor = "") }
     fun dismissMessage() = _state.update { it.copy(message = null) }
     fun dismissError() = _state.update { it.copy(error = null) }
 }

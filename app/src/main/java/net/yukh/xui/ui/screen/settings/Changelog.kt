@@ -1,7 +1,14 @@
 package net.yukh.xui.ui.screen.settings
 
 import android.content.Context
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import net.yukh.xui.BuildConfig
+import net.yukh.xui.update.ReleaseNotice
+import net.yukh.xui.update.readReleaseNotes
 import net.yukh.xui.i18n.LANG_RU
+import net.yukh.xui.i18n.LANG_ZH
 
 /**
  * One released version as shown on the in-app changelog page: its number, its
@@ -24,13 +31,48 @@ data class ChangelogGroup(val title: String, val items: List<String>)
  */
 object Changelog {
 
+    // As in Twinbox, unpublished internal notes never come from the public website.
+    internal fun newsVersion(installed: String, notice: ReleaseNotice?): String =
+        notice?.takeIf { it.channel == "alpha" || it.channel == "production" }?.versionName
+            ?: installed.removeSuffix("-debug")
+
+    internal fun matchingEntry(text: String, version: String): ChangelogRelease? =
+        parse(text).singleOrNull { it.version == version }
+
+    internal suspend fun entries(context: Context, lang: String, version: String?): List<ChangelogRelease> =
+        withContext(Dispatchers.IO) {
+            val bundled = load(context, lang)
+            if (version == null) return@withContext bundled
+            val local = bundled.filter { it.version == version }
+            if (local.isNotEmpty() || !BuildConfig.GOOGLE_PLAY ||
+                version == BuildConfig.VERSION_NAME.removeSuffix("-debug")) return@withContext local
+
+            val cache = context.getSharedPreferences("play_release_notes", Context.MODE_PRIVATE)
+            val saved = cache.getString(lang, null)?.let { matchingEntry(it, version) }
+            if (saved != null) return@withContext listOf(saved)
+            val text = try {
+                readReleaseNotes(version, lang)
+            } catch (_: IOException) {
+                return@withContext emptyList()
+            } catch (_: SecurityException) {
+                return@withContext emptyList()
+            }
+            val entry = matchingEntry(text, version) ?: return@withContext emptyList()
+            cache.edit().putString(lang, text).apply()
+            listOf(entry)
+        }
+
     /** Parsed releases, newest first. Empty if the asset is missing/unreadable. */
     fun load(context: Context, lang: String): List<ChangelogRelease> {
         val asset = if (lang == LANG_RU) "changelog-ru.md" else "changelog-en.md"
         val text = runCatching {
             context.assets.open(asset).bufferedReader().use { it.readText() }
         }.getOrElse { return emptyList() }
-        return parse(text)
+        val releases = parse(text)
+        if (lang != LANG_ZH) return releases
+        val chinese = context.assets.open("changelog-zh.md").bufferedReader().use { parse(it.readText()) }
+            .associateBy { it.version }
+        return releases.map { chinese[it.version] ?: it }
     }
 
     /**

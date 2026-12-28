@@ -1,5 +1,6 @@
 package net.yukh.xui.ui.screen.dashboard
 
+import net.yukh.xui.i18n.LocalAppLanguage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -219,7 +220,7 @@ fun DashboardScreen(
                         caption = if (!t.allMonthly) {
                             tr("not all inbounds reset monthly")
                         } else {
-                            t.sinceMillis.formatDayMonth().takeIf { it.isNotBlank() }
+                            t.sinceMillis.formatDayMonth(LocalAppLanguage.current).takeIf { it.isNotBlank() }
                                 ?.let { "${tr("since")} $it" }
                         },
                     )
@@ -749,14 +750,19 @@ private fun XrayActionChip(
     icon: ImageVector,
     enabled: Boolean,
     onClick: () -> Unit,
-    tint: Color = Color.Unspecified,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     AssistChip(
         onClick = onClick,
         enabled = enabled,
-        label = { Text(label, color = tint) },
-        leadingIcon = { Icon(icon, contentDescription = null, tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint) },
-        colors = AssistChipDefaults.assistChipColors(containerColor = Color.Transparent),
+        label = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = tint,
+            leadingIconContentColor = tint,
+            disabledContainerColor = MaterialTheme.colorScheme.surface,
+        ),
     )
 }
 

@@ -1,7 +1,14 @@
 package net.yukh.xui.ui.screen.settings
 
+import net.yukh.xui.i18n.LocalAppLanguage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import net.yukh.xui.ui.components.tvCursor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +37,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.yukh.xui.ui.components.isTelevision
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,26 +67,62 @@ import net.yukh.xui.i18n.tr
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(onClose: () -> Unit) {
+    AboutLayer(onClose) { AboutContent(onClose) }
+}
+
+// A full-size Compose surface hides the screen below but still lets a D-pad
+// select its controls. A separate focus window keeps each TV page modal.
+@Composable
+private fun AboutLayer(onClose: () -> Unit, content: @Composable () -> Unit) {
+    if (!isTelevision()) {
+        content()
+        return
+    }
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(horizontal = 44.dp, vertical = 24.dp).tvCursor(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(Modifier.widthIn(max = 1100.dp).fillMaxSize()) { content() }
+        }
+    }
+}
+
+@Composable
+private fun AboutContent(onClose: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    var showChangelog by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var showChangelog by rememberSaveable { mutableStateOf(false) }
+    var news by rememberSaveable { mutableStateOf<String?>(null) }
+    val newsButton = remember { FocusRequester() }
+    val historyButton = remember { FocusRequester() }
+    val tv = isTelevision()
     val appVersion = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "—"
     }
 
+    val notices = net.yukh.xui.update.LocalReleaseNotices.current
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(tr("About")) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close"))
-                    }
-                },
-            )
+            Column {
+                TopAppBar(
+                    title = { Text(tr("About")) },
+                    navigationIcon = {
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close"))
+                        }
+                    },
+                )
+                if (notices != null) InstalledPlayVersion(appVersion, notices)
+            }
         },
     ) { padding ->
         Column(
@@ -88,7 +136,7 @@ fun AboutScreen(onClose: () -> Unit) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("3X-UI Manager", style = MaterialTheme.typography.titleLarge)
-                    Text(
+                    if (notices == null) Text(
                         "${tr("Version")}: $appVersion",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -107,18 +155,26 @@ fun AboutScreen(onClose: () -> Unit) {
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    // Checking for updates + the channel picker live in Settings; the
-                    // F-Droid build can't self-update (F-Droid owns updates), so it just
-                    // says where updates come from.
-                    if (!BuildConfig.IN_APP_UPDATER) {
+                    if (BuildConfig.GOOGLE_PLAY) {
+                        if (notices != null) PlayUpdateControls(notices)
+                        val update = notices?.available?.collectAsStateWithLifecycle()?.value
+                        OutlinedButton(
+                            onClick = { news = Changelog.newsVersion(appVersion, update) },
+                            modifier = Modifier.fillMaxWidth().focusRequester(newsButton),
+                        ) { Text(tr("What's new")) }
+                        OutlinedButton(onClick = { showPrivacy = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(tr("Privacy policy"))
+                        }
+                    } else if (!BuildConfig.IN_APP_UPDATER) {
                         Text(
                             tr("Installed from F-Droid — updates come through the F-Droid catalog."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = { showChangelog = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(tr("Changelog"))
+                    OutlinedButton(onClick = { showChangelog = true },
+                        modifier = Modifier.fillMaxWidth().focusRequester(historyButton)) {
+                        Text(tr("Version history"))
                     }
                     OutlinedButton(
                         onClick = { uriHandler.openUri("https://github.com/yukh975/3X-UI-Manager") },
@@ -172,9 +228,41 @@ fun AboutScreen(onClose: () -> Unit) {
         }
     }
 
-    if (showChangelog) {
-        BackHandler(onBack = { showChangelog = false })
-        ChangelogScreen(onClose = { showChangelog = false })
+    if (showPrivacy) {
+        BackHandler { showPrivacy = false }
+        val lang = LocalAppLanguage.current
+        val policy = remember(lang) {
+            context.assets.open("privacy-$lang.txt").bufferedReader().use { it.readText() }
+        }
+        AboutLayer({ showPrivacy = false }) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text(tr("Privacy policy")) },
+                        navigationIcon = {
+                            IconButton(onClick = { showPrivacy = false }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close"))
+                            }
+                        },
+                    )
+                },
+            ) { padding ->
+                Text(policy, Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp))
+            }
+        }
+    }
+
+    if (showChangelog || news != null) {
+        val closeReader: () -> Unit = {
+            val target = if (news != null) newsButton else historyButton
+            news = null
+            showChangelog = false
+            if (tv) target.requestFocus()
+        }
+        BackHandler(onBack = closeReader)
+        AboutLayer(closeReader) {
+            ChangelogScreen(version = news, onClose = closeReader)
+        }
     }
 }
 

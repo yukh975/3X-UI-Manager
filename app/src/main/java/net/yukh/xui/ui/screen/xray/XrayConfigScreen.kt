@@ -18,14 +18,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,8 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
+import net.yukh.xui.ui.components.EditorTopBar
 import net.yukh.xui.ui.components.PanelFeatureUnsupported
 import net.yukh.xui.ui.components.ConfirmDialog
 
@@ -49,6 +49,7 @@ fun XrayConfigScreen(
     vm: XrayConfigViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val close = net.yukh.xui.ui.components.discardGuard(state.dirty, onClose)
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmSave by remember { mutableStateOf(false) }
     val lang = LocalAppLanguage.current
@@ -64,10 +65,10 @@ fun XrayConfigScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(tr("Xray config")) },
+            EditorTopBar(
+                title = tr("Xray config"),
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    IconButton(onClick = close) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close"))
                     }
                 },
@@ -130,18 +131,18 @@ fun XrayConfigScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    FormTextField(
                         value = state.testUrl,
                         onValueChange = vm::setTestUrl,
-                        label = { Text(tr("Outbound test URL")) },
+                        label = tr("Outbound test URL"),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    FormTextField(
                         value = state.configText,
                         onValueChange = vm::setConfigText,
-                        label = { Text(tr("xray config (JSON)")) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
+                        label = tr("xray config (JSON)"),
+                        inputModifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
                         textStyle = MaterialTheme.typography.bodySmall,
                     )
                     state.error?.let {

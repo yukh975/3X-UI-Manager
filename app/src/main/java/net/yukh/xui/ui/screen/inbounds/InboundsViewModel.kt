@@ -91,14 +91,43 @@ data class InboundEditorState(
     val panel380: Boolean = false,
     /** Panel v3.10.0+: a new inbound may also be MASQUE. */
     val panel3100: Boolean = false,
+    val panel3130: Boolean = false,
     /** The inbound as fetched for an edit; fields without an editor control ride back on save. */
+    val newTag: String? = null,
     val loaded: InboundModel? = null,
 ) {
     val canSave: Boolean
-        get() = !saving && !loading && (port.toIntOrNull() ?: 0) in 1..65535 && masqueSettingsValid
+        get() = !saving && !loading && (port.toIntOrNull() ?: 0) in 1..65535 && masqueSettingsValid &&
+            frameSizeValid && (!shadowsocksReality || supportsShadowsocksReality)
+
+    val frameSizeValid: Boolean
+        get() = !panel3130 || network != "xhttp" ||
+            stream.child("xhttpSettings").child("h2Params").int("MaxReadFrameSize")?.let { it in 16384..16777215 } != false
 
     val network: String get() = stream.string("network").ifBlank { "tcp" }
     val security: String get() = stream.string("security").ifBlank { "none" }
+
+    val shadowsocksReality: Boolean
+        get() = panel3130 && protocol == "shadowsocks" && security == "reality"
+
+    val supportsShadowsocksReality: Boolean
+        get() = panel3130 && protocol == "shadowsocks" &&
+            stream.string("method").ifBlank { network } in listOf("tcp", "raw")
+
+    // The stream transport and Shadowsocks' native TCP/UDP listeners are separate.
+    // Keep the draft intact when the user selects REALITY and then switches back.
+    private fun effectiveSettings(settings: JsonObject): JsonObject =
+        if (shadowsocksReality && settings.string("network") != "tcp") settings.putString("network", "tcp")
+        else settings
+
+    val displayedSettingsText: String
+        get() {
+            if (!shadowsocksReality) return settingsText
+            val draft = settingsObject ?: return settingsText
+            val effective = effectiveSettings(draft)
+            return if (effective === draft) settingsText
+            else prettyJson.encodeToString(JsonObject.serializer(), effective)
+        }
 
     /** The protocol settings JSON as an object, or null while the text is not valid JSON. */
     val settingsObject: JsonObject? get() = parseJsonObject(settingsText)
@@ -115,8 +144,9 @@ data class InboundEditorState(
      * The add/update body. An edit starts from [loaded], so tag, subscription order,
      * exclude-from-subscription and the monthly reset day survive (the panel overwrites them).
      */
-    fun toInboundModel(settings: JsonElement): InboundModel = (loaded ?: InboundModel()).copy(
+    fun toInboundModel(settings: JsonObject): InboundModel = (loaded ?: InboundModel()).copy(
         id = id,
+        tag = newTag?.trim() ?: loaded?.tag.orEmpty(),
         remark = remark.trim(),
         enable = enable,
         listen = listen.trim(),
@@ -127,7 +157,7 @@ data class InboundEditorState(
         trafficReset = trafficReset,
         preserveClientTraffic = preserveClientTraffic ?: loaded?.preserveClientTraffic,
         disableFlow = disableFlow,
-        settings = settings,
+        settings = effectiveSettings(settings),
         streamSettings = stream,
         sniffing = sniffing,
     )
@@ -143,7 +173,7 @@ internal fun parseJsonObject(text: String): JsonObject? = try {
 
 @HiltViewModel
 class InboundsViewModel @Inject constructor(
-    private val repo: PanelRepository,
+    internal val repo: PanelRepository,
     private val monitoredStore: MonitoredInboundsStore,
 ) : ViewModel() {
 
@@ -153,7 +183,10 @@ class InboundsViewModel @Inject constructor(
     init {
         // Reload when the user switches to another panel.
         viewModelScope.launch {
-            repo.activeProfileId.drop(1).collect { load(force = true) }
+            repo.connectionEpoch.drop(1).collect {
+                closeEditor()
+                load(force = true)
+            }
         }
     }
 
@@ -185,7 +218,7 @@ class InboundsViewModel @Inject constructor(
             it.copy(refreshing = true, loading = it.loading || firstLoad, error = if (force) null else it.error)
         }
         viewModelScope.launch {
-            repo.listInbounds()
+            repo.compactInbounds()
                 .onSuccess { list ->
                     val sorted = list.sortedBy { ib -> ib.id }
                     val now = System.currentTimeMillis()
@@ -265,6 +298,7 @@ class InboundsViewModel @Inject constructor(
                     editor = editor.copy(
                         panel380 = panel380,
                         panel3100 = panel3100,
+                        panel3130 = panelVersionAtLeast(version, 3, 13, 0),
                         preserveClientTraffic = editor.preserveClientTraffic ?: false.takeIf { panel3120 },
                     ),
                 )
@@ -279,6 +313,7 @@ class InboundsViewModel @Inject constructor(
                 .onSuccess { ib ->
                     val preserveClientTraffic = ib.preserveClientTraffic
                         ?: if (panelVersionAtLeast(repo.panelVersion(), 3, 12, 0)) false else null
+                    val supportsMoves = panelVersionAtLeast(repo.panelVersion(), 3, 13, 0)
                     val settingsObj = ib.settings.asObject()
                     val gb = if (ib.total > 0) {
                         (ib.total / BYTES_PER_GB).let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else "%.2f".format(v) }
@@ -306,6 +341,7 @@ class InboundsViewModel @Inject constructor(
                                 monitored = repo.activeProfileId.value
                                     ?.let { monitoredStore.isMonitored(it, ib.id) } ?: false,
                                 loaded = ib,
+                                panel3130 = supportsMoves,
                             ),
                         )
                     }
@@ -316,12 +352,33 @@ class InboundsViewModel @Inject constructor(
         }
     }
 
+    suspend fun destinations() = repo.listNodes()
+    suspend fun moveStatus(id: Int) = repo.moveStatus(id)
+    suspend fun previewMove(id: Int, body: JsonObject) = repo.previewMove(id, body)
+    suspend fun reserveMove(id: Int, body: JsonObject) = repo.reserveMove(id, body)
+    suspend fun changeMove(operation: String, action: String) = repo.changeMove(operation, action)
+
     fun closeEditor() = _state.update { it.copy(editor = null) }
 
     // ---- Editor: scalar setters -------------------------------------------
 
     private fun edit(t: (InboundEditorState) -> InboundEditorState) {
         _state.update { s -> s.editor?.let { s.copy(editor = t(it).copy(error = null)) } ?: s }
+    }
+
+    fun tag(value: String) = edit { it.copy(newTag = value) }
+
+    fun cloneInbound() {
+        val source = _state.value.editor ?: return
+        val model = source.loaded ?: return
+        val ports = _state.value.items.filter { it.nodeId == model.nodeId }.map { it.port }.toSet()
+        val free = (10000..60000).firstOrNull { it !in ports } ?: return failEditor("No free port")
+        runCatching { freshClone(model, free) }.onSuccess { copy ->
+            edit { source.copy(isNew = true, id = 0, loaded = copy, newTag = null,
+                port = free.toString(), remark = copy.remark, originalClients = null, monitored = false,
+                settingsText = settingsWithoutClients(copy.settings.asObject()), stream = copy.streamSettings.asObject(),
+                enable = false, expiryTime = 0, totalGb = "0", listen = "", error = null) }
+        }.onFailure { failEditor(it.message ?: "Clone failed") }
     }
 
     fun setEditorRemark(v: String) = edit { it.copy(remark = v) }
@@ -388,6 +445,28 @@ class InboundsViewModel @Inject constructor(
     fun setSsPassword(v: String) = editSettings { it.putString("password", v) }
     fun regenerateSsPassword() = editSettings {
         it.putString("password", InboundTemplates.shadowsocksKey(it.string("method").ifBlank { InboundTemplates.SS_DEFAULT_METHOD }))
+    }
+
+    fun regenerateAwg(generation: String) = editSettings { settings ->
+        settings.put("server", generateAmneziaProfile(settings.child("server"), generation))
+    }
+
+    fun setXhttpPath(path: String) = editStream {
+        it.put("xhttpSettings", it.child("xhttpSettings").putString("path", path))
+    }
+
+    fun setFrameSize(value: String) = editStream {
+        val settings = it.child("xhttpSettings")
+        val h2 = settings.child("h2Params")
+        val next = if (value.isEmpty()) h2.put("MaxReadFrameSize", null)
+            else h2.putInt("MaxReadFrameSize", value.toIntOrNull() ?: return@editStream it)
+        it.put("xhttpSettings", settings.put("h2Params", next))
+    }
+
+    fun setClientRoutes(routes: String) = editSettings { settings ->
+        if (_state.value.editor?.protocol == "amneziawg") {
+            settings.put("server", settings.child("server").putString("clientAllowedIPs", routes))
+        } else settings.putString("clientAllowedIPs", routes)
     }
 
     fun setMasqueAddressPool(v: List<String>) = editSettings { it.putStrings("address", v) }
@@ -460,6 +539,10 @@ class InboundsViewModel @Inject constructor(
         val model = e.toInboundModel(settings)
         _state.update { s -> s.editor?.let { s.copy(editor = it.copy(saving = true, error = null)) } ?: s }
         viewModelScope.launch {
+            if (e.panel3130 && !e.isNew && model.tag != e.loaded?.tag) {
+                val check = repo.checkTag(e.id, model.tag).getOrElse { failEditor(it.message ?: "Tag"); return@launch }
+                if (!check.bool("valid")) { failEditor(check.string("reason")); return@launch }
+            }
             val result = if (e.isNew) repo.addInbound(model) else repo.updateInbound(e.id, model)
             result
                 .onSuccess {

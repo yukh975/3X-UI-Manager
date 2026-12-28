@@ -13,10 +13,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
+import net.yukh.xui.ui.format.formatChangelogDate
 
 /**
  * Renders the update dialog for whatever state [vm] is in (nothing when Idle).
@@ -46,9 +49,13 @@ fun UpdateDialogHost(vm: UpdateViewModel) {
                             Text(notes, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    val lang = LocalAppLanguage.current
                     s.release.changes.forEach { change ->
+                        val date = remember(change.date, lang) {
+                            change.date?.let { formatChangelogDate(it, lang) }
+                        }
                         Text(
-                            listOfNotNull("${tr("Version")} ${ChangelogNotes.displayVersion(change.version)}", change.date).joinToString(" · "),
+                            listOfNotNull("${tr("Version")} ${ChangelogNotes.displayVersion(change.version)}", date).joinToString(" · "),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         if (change.body.isNotBlank()) {

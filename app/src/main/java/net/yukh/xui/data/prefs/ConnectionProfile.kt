@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ConnectionProfile(
     val baseUrl: String,
+    // Legacy JSON key. True now requires an approved certificate for this profile.
     val allowInsecureTls: Boolean = false,
     val auth: ConnectionAuth,
     /**
@@ -30,7 +31,15 @@ data class ConnectionProfile(
     val id: String = "",
     // Optional display name; falls back to the host in [label].
     val name: String = "",
+    val certificateSha256: String? = null,
+    val httpConfirmed: Boolean = false,
+    // Legacy profiles used Android's system and user CAs. New profiles explicitly opt out.
+    val trustUserCa: Boolean? = null,
+    val nodeTrust: Map<String, String> = emptyMap(),
 ) {
+    val acceptsUserCa: Boolean
+        get() = !allowInsecureTls && trustUserCa != false && baseUrl.startsWith("https://", ignoreCase = true)
+
     /** Label shown in the profile switcher — the saved name, else the host. */
     val label: String get() = name.ifBlank { hostLabel(baseUrl) }
 
@@ -44,16 +53,23 @@ data class ConnectionProfile(
         token: String,
         subBaseUrl: String,
         name: String,
+        trustUserCa: Boolean = this.acceptsUserCa && baseUrl == this.baseUrl,
     ): ConnectionProfile = copy(
         baseUrl = baseUrl,
         allowInsecureTls = allowInsecureTls,
         auth = ConnectionAuth.Token(token),
         subBaseUrl = subBaseUrl,
         name = storedName(name, baseUrl),
+        trustUserCa = trustUserCa && !allowInsecureTls,
+        certificateSha256 = certificateSha256.takeIf { baseUrl == this.baseUrl && this.allowInsecureTls && allowInsecureTls },
+        httpConfirmed = httpConfirmed && baseUrl == this.baseUrl,
+        nodeTrust = if (baseUrl == this.baseUrl) nodeTrust else emptyMap(),
     )
 
     fun connectionDiffersFrom(other: ConnectionProfile): Boolean =
-        baseUrl != other.baseUrl || allowInsecureTls != other.allowInsecureTls || auth != other.auth
+        baseUrl != other.baseUrl || allowInsecureTls != other.allowInsecureTls || auth != other.auth ||
+            certificateSha256 != other.certificateSha256 || httpConfirmed != other.httpConfirmed ||
+            acceptsUserCa != other.acceptsUserCa
 
     companion object {
         fun normalizeUrl(input: String): String {

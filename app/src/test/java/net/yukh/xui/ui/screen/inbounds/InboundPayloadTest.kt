@@ -4,11 +4,60 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import net.yukh.xui.data.api.dto.InboundModel
+import net.yukh.xui.data.json.putString
+import net.yukh.xui.data.json.string
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InboundPayloadTest {
+    private val ssSettings = Json.parseToJsonElement(
+        """{"method":"aes-256-gcm","network":"tcp,udp","password":"test","extra":{"keep":true}}""",
+    ).jsonObject
+
+    private fun shadowsocks(transport: String = "tcp") = InboundEditorState(
+        isNew = false, panel3130 = true, protocol = "shadowsocks", port = "443",
+        settingsText = ssSettings.toString(),
+        stream = Json.parseToJsonElement("""{"network":"$transport","security":"reality"}""").jsonObject,
+    )
+
+    @Test
+    fun shadowsocksRealityShowsAndSendsTcpOnlyForNewAndExistingInbounds() {
+        for (network in listOf("tcp", "raw")) for (isNew in listOf(true, false)) {
+            val state = shadowsocks(network).copy(isNew = isNew)
+            val payload = Json.parseToJsonElement("""{"clients":[{"email":"kept"}]}""").jsonObject
+            val withClients = JsonObject(ssSettings + payload)
+            assertTrue(state.canSave)
+            assertEquals(ssSettings.putString("network", "tcp"), parseJsonObject(state.displayedSettingsText))
+            assertEquals(withClients.putString("network", "tcp"), state.toInboundModel(withClients).settings)
+            assertEquals("tcp", state.toInboundModel(JsonObject(emptyMap())).settings.jsonObject.string("network"))
+        }
+    }
+
+    @Test
+    fun switchingAwayFromRealityKeepsUdpAndOtherProtocolsAndOlderPanelsAreUnchanged() {
+        val ss = shadowsocks()
+        for (state in listOf(
+            ss.copy(stream = ss.stream.putString("security", "none")),
+            ss.copy(stream = ss.stream.putString("security", "tls")),
+            ss.copy(protocol = "vless"),
+            ss.copy(panel3130 = false),
+        )) {
+            assertEquals(ssSettings.toString(), state.displayedSettingsText)
+            assertEquals(ssSettings, state.toInboundModel(ssSettings).settings)
+        }
+    }
+
+    @Test
+    fun shadowsocksRealityRefusesOtherTransportsAndKeepsInvalidDraftsEditable() {
+        val ss = shadowsocks()
+        assertFalse(shadowsocks("ws").canSave)
+        assertFalse(ss.copy(stream = ss.stream.putString("method", "xhttp")).canSave)
+        assertEquals("{", ss.copy(settingsText = "{").displayedSettingsText)
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true

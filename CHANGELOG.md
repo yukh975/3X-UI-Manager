@@ -9,6 +9,83 @@ and tagged `v26.10.21b77`.
 
 🇷🇺 [Версия на русском](CHANGELOG.ru.md)
 
+## [26.12.28.97] — 2026-12-28
+
+### Connection and API tokens
+- Scan a QR code or open an image or JSON file. Check the panel address before connecting. A QR code can be shown when a new token is created.
+- Saved tokens stay masked. Replace a token without revealing or copying the old one.
+- Demo details stay out of the login form. Examples disappear on focus.
+
+### Google Play updates
+- Check manually or on a schedule. Hold the check button to select the Internal source. On Android TV you can scan the store link if no browser or store is available.
+- What’s new shows notes for one version. Version history works offline.
+- On Android TV the remote stays on the open page. Browsing version history no longer changes settings in the background.
+
+## [26.12.27.95] — 2026-12-27
+
+### Android TV
+- Start 3X-UI Manager from the TV home screen. Use the remote to switch between the four main tabs. A bright outline shows which control is selected.
+
+## [26.12.27.94] — 2026-12-27
+
+### Dates and navigation
+- Dates follow the app language in the changelog, update dialog, alerts, access logs, client history, device activity and expiration dates. The panel and phone keep their own time zones.
+- Clients now has an add button in the top bar, clear of the switches. Update notes no longer show Markdown heading markers.
+- Public subscription requests omit the panel token.
+
+## [26.12.27.93] — 2026-12-27
+
+### Forms
+- Labels, instructions and examples now appear above the input border, including dropdowns, password fields and JSON editors. Long dialogs scroll with the keyboard open.
+- Renewal and device fields stack on narrow screens. Long editor titles move below the toolbar so Save stays visible. The OpenVPN password field matches the other fields.
+
+### Navigation and readability
+- Client search has more space. Long names and addresses wrap in lists and client details. Page arrows appear only when needed.
+- On short screens, Add moves to the top of Clients, Inbounds and Nodes to keep the other actions accessible. Tablet forms are centered and bottom navigation labels stay with their icons.
+- Xray controls have a solid background for better contrast. Settings rows are easier to select and switches have clearer accessibility labels.
+
+## [26.12.26.92] — 2026-12-26
+
+### Logs
+- Open Log viewer → Routing to see the destination, rule tag and outbound when Xray reports them in the panel log. Filter by domain, IP, rule, outbound or blocked routes. Masked export omits addresses and tags.
+- The access log groups blocked destinations by attempt count. Block details show current rules for the outbound. These may differ from the rule that matched an earlier connection.
+
+### Connections
+- Verify the SHA-256 fingerprint of a self-signed certificate before sending the token. A replacement certificate requires a new confirmation. Trust for Android user-installed CAs is configurable per panel.
+- Saved panels and tokens are retained. Confirm HTTP or a previously unverified certificate once on first use. Direct node checks respect each node's own trust settings. Updates require HTTPS.
+
+### Compatibility
+- Updated Android libraries and background scheduling for Android 16. Android 7.0 remains supported.
+
+## [26.12.26.91] — 2026-12-26
+
+### Fixed
+- Each node has one restart menu. Choose Xray or the panel and confirm the selected target.
+- Outbound test modes and actions fit narrow screens. The delay button stays on one line.
+- The log viewer has a menu icon, wrapping controls and a full-width export button. When the panel reports access logging is off, the empty log explains where to check it.
+
+## [26.12.26.90] — 2026-12-26
+
+### Changes
+- Panel, Xray access and AmneziaWG logs with filters, optional refresh and masked export.
+- Client paging, group subscription export, detachment with preview, unbound client audit and node presence diagnostics.
+- Inbound cloning, tag checks, move registration, WireGuard profile archives and proxy links. Fixed Shadowsocks REALITY TCP selection and stale move previews.
+- Subscription hosts, per-balancer probes, Happ, Incy, HWID, traffic alerts, MCP and PIA renewal controls.
+- Visual shared routing, outbound dependency cleanup, certificate pins, OpenVPN diagnostics, Xray 26.12.22 fields and unsaved change warnings.
+
+## [26.12.23.89] — 2026-12-23
+
+### Added
+- View node CPU, memory and bandwidth history from 30 minutes to seven days on 3x-ui 3.12.0 and later.
+- On 3.13.0, review fleet counts, configuration errors and shared routing delivery. Choose target nodes and edit the shared rules as JSON.
+- Preview an inbound move, reserve it and start it. Cancel a reservation or recover an interrupted move. Enable the inbound manually at the destination.
+- Clone a client with its limits, group and inbound assignments. The panel generates new credentials.
+- Import an experimental OpenVPN outbound from a file or pasted profile, check it by line, view its status and reconnect. Import MASQUE, SOCKS5, SOCKS5H and HTTP links.
+- Set client routes for WireGuard and AmneziaWG, generate AmneziaWG profiles, configure Shadowsocks with REALITY over TCP, generate paths and adjust XHTTP frame size.
+
+### Changed
+- The VLESS and VMess editors use settings.multiplex on 3.13.0. Earlier versions keep the existing Mux editor.
+
 ## [26.12.7.87] — 2026-12-07
 
 ### Added

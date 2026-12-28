@@ -48,6 +48,8 @@ data class ClientModel(
     val trafficReset: String = "never",
     val trafficResetDay: Int = 1,
     val limitHwid: Int = 0,
+    val wgDeviceLimit: Int? = null,
+    val clientHostRuleIds: List<Int>? = null,
     val forwardedPorts: String = "",
     @SerialName("created_at") val createdAt: Long = 0,
     @SerialName("updated_at") val updatedAt: Long = 0,

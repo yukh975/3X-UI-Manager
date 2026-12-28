@@ -1,0 +1,1 @@
+Labels and hints above the input fields, clearer client search and pagination, better layouts for tablets, landscape and large fonts, and higher contrast for Xray controls.

@@ -1,0 +1,1 @@
+Android TV support with launcher artwork, top navigation and a visible focus outline for the remote. Phone and tablet navigation stays at the bottom.

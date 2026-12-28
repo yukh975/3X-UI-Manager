@@ -1,15 +1,20 @@
 package net.yukh.xui.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -37,12 +44,15 @@ fun SectionTitle(text: String) {
 @Composable
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -54,10 +64,10 @@ fun Field(
     singleLine: Boolean = true,
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    FormTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label) },
+        label = label,
         singleLine = singleLine,
         keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
         modifier = Modifier.fillMaxWidth(),
@@ -78,14 +88,14 @@ fun LabeledDropdown(
         expanded = expanded && enabled,
         onExpandedChange = { if (enabled) expanded = it },
     ) {
-        OutlinedTextField(
+        FormTextField(
             value = value,
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
-            label = { Text(label) },
+            label = label,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(),
+            inputModifier = Modifier.fillMaxWidth().menuAnchor(),
         )
         ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             options.forEach { opt ->
@@ -123,15 +133,15 @@ fun EditableDropdownField(
         expanded = menuOpen,
         onExpandedChange = { expanded = it },
     ) {
-        OutlinedTextField(
+        FormTextField(
             value = value,
             onValueChange = { onChange(it); expanded = true },
-            label = { Text(label) },
+            label = label,
             singleLine = true,
             trailingIcon = {
                 if (options.isNotEmpty()) ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen)
             },
-            modifier = Modifier
+            inputModifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(MenuAnchorType.PrimaryEditable, enabled = true),
         )
@@ -140,5 +150,23 @@ fun EditableDropdownField(
                 DropdownMenuItem(text = { Text(opt) }, onClick = { onChange(opt); expanded = false })
             }
         }
+    }
+}
+
+/** Keep the two controls on one line only when both labels have room.
+ * Each item uses weight(1f), so a wrapped field occupies the whole line. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FormPair(content: @Composable FlowRowScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val roomForTwo = maxWidth >= 540.dp * LocalDensity.current.fontScale
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            maxItemsInEachRow = if (roomForTwo) 2 else 1,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
     }
 }

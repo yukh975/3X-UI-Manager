@@ -1,7 +1,8 @@
 # Documentation
 
-The 3X-UI Manager user manual, written from the app's source code. It describes app
-version **26.11.30.83**.
+[3X-UI Manager](https://3xui-manager.com/) · Android **26.12.28.97**
+
+[English](https://3xui-manager.com/docs/) · [Русский](https://3xui-manager.com/ru/docs/) · [简体中文](https://3xui-manager.com/zh/docs/)
 
 | File | Language | Format |
 |---|---|---|

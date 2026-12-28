@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,11 +71,11 @@ fun ImportJsonDialog(title: String, onImport: (String) -> String?, onDismiss: ()
         title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(
+                FormTextField(
                     value = text,
                     onValueChange = { text = it; error = null },
-                    label = { Text(tr("Paste JSON")) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                    label = tr("Paste JSON"),
+                    inputModifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
                 )
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

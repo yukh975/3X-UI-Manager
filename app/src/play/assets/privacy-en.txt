@@ -1,0 +1,19 @@
+3X-UI Manager for Google Play
+28 December 2026 · Yuriy Khachaturian
+Privacy contact · yukh975@gmail.com
+
+Your servers
+
+The offline demo uses fictional data. To manage a real panel, you choose its address and provide an API token. The app sends that token to the panel over HTTPS. It sends your commands, configuration changes and any data you enter or import directly to the selected panel. This can include client names, email addresses, identifiers, credentials and server backups.
+
+Panel features can contact configured nodes and subscription servers. A subscription status check sends the subscription link without the panel token. If you enable alerts, the app periodically checks your panels and nodes in the background and tests port availability over TCP. Local notifications may display server or client names. Server operators can see your IP address and set their own logging and retention policies.
+
+On your device
+
+Profiles and tokens are encrypted using Android Keystore. Preferences and alert state stay on the device. App lock stores an encrypted passcode hash. Android performs biometric checks and returns the result without providing biometric data to the app. The app contains no advertising or analytics SDKs and does not send panel data to the developer.
+
+Your choices
+
+You decide when to export files, copy links, display QR codes or share data with other apps. These may contain secrets. External sites and apps follow their own privacy policies. Remove a profile in the panel switcher to remove its saved credentials. Revoke tokens on the panel. Clear app storage or uninstall to remove remaining local data. Delete exports separately. This does not delete records on your servers. The app creates no developer account.
+
+Update checks request version information from yukh.net. The site sees the IP address of the request. The app sends no panel addresses or tokens in this request. You can choose manual checks. Camera and file QR codes are decoded on the device. Opening the notes for a public update requests the text for that version and language from the same site and saves it on the device.

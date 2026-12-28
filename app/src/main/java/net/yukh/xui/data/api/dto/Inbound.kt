@@ -20,6 +20,7 @@ data class InboundSlim(
     val down: Long = 0,
     val total: Long = 0,
     val expiryTime: Long = 0,
+    val subSortIndex: Int = 1,
     val tag: String = "",
     val trafficReset: String = "",
     // When this inbound's traffic counter was last zeroed (Unix ms; 0 = never).

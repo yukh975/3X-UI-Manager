@@ -27,12 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,10 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
 import net.yukh.xui.ui.components.ConfirmDialog
 import net.yukh.xui.ui.components.EditableDropdownField
+import net.yukh.xui.ui.components.EditorTopBar
+import net.yukh.xui.ui.components.FormPair
 import net.yukh.xui.ui.format.formatDateTime
 import net.yukh.xui.ui.format.formatDateTimeInZone
 import net.yukh.xui.ui.format.localZoneLabel
@@ -87,8 +88,8 @@ fun ClientEditorScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
-            TopAppBar(
-                title = { Text(if (state.isNew) tr("New client") else tr("Edit client")) },
+            EditorTopBar(
+                title = if (state.isNew) tr("New client") else tr("Edit client"),
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Cancel"))
@@ -114,10 +115,10 @@ fun ClientEditorScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OutlinedTextField(
+            FormTextField(
                 value = state.email,
                 onValueChange = onEmail,
-                label = { Text(tr("Email / name")) },
+                label = tr("Email / name"),
                 singleLine = true,
                 isError = state.masqueEmailInvalid,
                 supportingText = if (state.masqueEmailInvalid) {
@@ -161,19 +162,19 @@ fun ClientEditorScreen(
 
             HorizontalDivider()
 
-            OutlinedTextField(
+            FormTextField(
                 value = state.totalGb,
                 onValueChange = onTotalGb,
-                label = { Text(tr("Traffic limit (GB, 0 = unlimited)")) },
+                label = tr("Traffic limit (GB, 0 = unlimited)"),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            OutlinedTextField(
+            FormTextField(
                 value = state.limitIp,
                 onValueChange = onLimitIp,
-                label = { Text(tr("IP limit (0 = unlimited)")) },
+                label = tr("IP limit (0 = unlimited)"),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
@@ -187,10 +188,10 @@ fun ClientEditorScreen(
                 )
             }
 
-            OutlinedTextField(
+            FormTextField(
                 value = state.reset,
                 onValueChange = onReset,
-                label = { Text(tr("Traffic reset period (days, 0 = off)")) },
+                label = tr("Traffic reset period (days, 0 = off)"),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
@@ -205,33 +206,26 @@ fun ClientEditorScreen(
             }
 
             // ---- Renewal, reset cycle and devices (panel v3.7.0) ----
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
+            FormPair {
+                FormTextField(
                     value = state.resetDay,
                     onValueChange = onResetDay,
-                    label = { Text(tr("Renew on day (0 = interval)")) },
+                    label = tr("Renew on day (0 = interval)"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = state.resetMax,
                     onValueChange = onResetMax,
-                    label = { Text(tr("Max renewals (0 = ∞)")) },
+                    label = tr("Max renewals (0 = ∞)"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            FormPair {
                 Box(modifier = Modifier.weight(1f)) {
                     EditableDropdownField(
                         label = tr("Traffic reset cycle"),
@@ -241,10 +235,10 @@ fun ClientEditorScreen(
                     )
                 }
                 if (state.trafficReset == "monthly") {
-                    OutlinedTextField(
+                    FormTextField(
                         value = state.trafficResetDay,
                         onValueChange = onTrafficResetDay,
-                        label = { Text(tr("Day")) },
+                        label = tr("Day"),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -252,30 +246,26 @@ fun ClientEditorScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
+            FormPair {
+                FormTextField(
                     value = state.limitHwid,
                     onValueChange = onLimitHwid,
-                    label = { Text(tr("Device limit (0 = unlimited)")) },
+                    label = tr("Device limit (0 = unlimited)"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
                 )
                 if (!state.isNew) {
-                    OutlinedButton(onClick = onShowDevices) { Text(tr("Devices")) }
+                    OutlinedButton(onClick = onShowDevices, modifier = Modifier.weight(1f)) { Text(tr("Devices")) }
                 }
             }
 
             if (state.isAmneziawg) {
-                OutlinedTextField(
+                FormTextField(
                     value = state.forwardedPorts,
                     onValueChange = onForwardedPorts,
-                    label = { Text(tr("Forwarded ports")) },
-                    placeholder = { Text("80, 443, 8000-8100") },
+                    label = tr("Forwarded ports"),
+                    hint = "80, 443, 8000-8100",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -292,7 +282,7 @@ fun ClientEditorScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    state.expiryTime.formatDateTimeInZone(state.panelTimeZone)?.let { onPanel ->
+                    state.expiryTime.formatDateTimeInZone(state.panelTimeZone, LocalAppLanguage.current)?.let { onPanel ->
                         Text(
                             "${tr("On the panel")}: $onPanel (${state.panelTimeZone})",
                             style = MaterialTheme.typography.labelMedium,
@@ -313,10 +303,10 @@ fun ClientEditorScreen(
                 }
             }
 
-            OutlinedTextField(
+            FormTextField(
                 value = state.tgId,
                 onValueChange = onTgId,
-                label = { Text(tr("Telegram ID (optional)")) },
+                label = tr("Telegram ID (optional)"),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
@@ -329,19 +319,19 @@ fun ClientEditorScreen(
                 onChange = onGroup,
             )
 
-            OutlinedTextField(
+            FormTextField(
                 value = state.comment,
                 onValueChange = onComment,
-                label = { Text(tr("Comment (optional)")) },
+                label = tr("Comment (optional)"),
                 modifier = Modifier.fillMaxWidth(),
             )
 
             if (state.isMtproto) {
-                OutlinedTextField(
+                FormTextField(
                     value = state.secret,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text(tr("MTProto secret")) },
+                    label = tr("MTProto secret"),
                     trailingIcon = {
                         IconButton(onClick = onRegenerateSecret) {
                             Icon(Icons.Filled.Refresh, contentDescription = tr("Regenerate"))
@@ -349,10 +339,10 @@ fun ClientEditorScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = state.adTag,
                     onValueChange = onAdTag,
-                    label = { Text(tr("Ad-tag (sponsored channel, 32 hex)")) },
+                    label = tr("Ad-tag (sponsored channel, 32 hex)"),
                     isError = state.adTag.isNotEmpty() && state.adTag.length != 32,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -360,21 +350,21 @@ fun ClientEditorScreen(
             }
 
             if (state.isWireguard) {
-                OutlinedTextField(
+                FormTextField(
                     value = state.allowedIps,
                     onValueChange = onAllowedIps,
-                    label = { Text(tr("WireGuard allowed IPs")) },
-                    placeholder = { Text("10.0.0.2/32") },
+                    label = tr("WireGuard allowed IPs"),
+                    hint = "10.0.0.2/32",
                     supportingText = { Text(tr("Comma-separated; leave empty to auto-assign.")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
             if (state.isWireguard || state.isAmneziawg) {
-                OutlinedTextField(
+                FormTextField(
                     value = state.keepAlive,
                     onValueChange = onKeepAlive,
-                    label = { Text(tr("Keepalive (seconds)")) },
+                    label = tr("Keepalive (seconds)"),
                     isError = state.keepAliveInvalid,
                     supportingText = {
                         Text(
@@ -416,11 +406,13 @@ fun ClientEditorScreen(
     }
 
     if (showDatePicker) {
-        ExpiryDatePickerDialog(
-            initialMillis = state.expiryTime.takeIf { it > 0 },
-            onPick = { showDatePicker = false; pendingDateMillis = it },
-            onDismiss = { showDatePicker = false },
-        )
+        net.yukh.xui.ui.components.LocalizedCalendar {
+            ExpiryDatePickerDialog(
+                initialMillis = state.expiryTime.takeIf { it > 0 },
+                onPick = { showDatePicker = false; pendingDateMillis = it },
+                onDismiss = { showDatePicker = false },
+            )
+        }
     }
 
     pendingDateMillis?.let { dayMillis ->

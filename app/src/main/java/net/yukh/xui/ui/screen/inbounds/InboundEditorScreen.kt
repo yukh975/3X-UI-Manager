@@ -38,13 +38,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.api.dto.InboundCapabilities
 import net.yukh.xui.data.api.dto.InboundTemplates
 import net.yukh.xui.data.api.dto.VlessEncAuth
@@ -74,6 +73,7 @@ import net.yukh.xui.data.json.strings
 import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
 import net.yukh.xui.ui.components.ConfirmDialog
+import net.yukh.xui.ui.components.EditorTopBar
 import net.yukh.xui.ui.format.formatDate
 
 private val keygenJson = Json { prettyPrint = true; isLenient = true }
@@ -99,8 +99,8 @@ fun InboundEditorScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
-            TopAppBar(
-                title = { Text(if (state.isNew) tr("New inbound") else tr("Edit inbound")) },
+            EditorTopBar(
+                title = if (state.isNew) tr("New inbound") else tr("Edit inbound"),
                 navigationIcon = {
                     IconButton(onClick = vm::closeEditor) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Cancel"))
@@ -149,28 +149,28 @@ fun InboundEditorScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // ---- Basics ----
-            OutlinedTextField(
+            FormTextField(
                 value = state.remark,
                 onValueChange = vm::setEditorRemark,
-                label = { Text(tr("Remark")) },
+                label = tr("Remark"),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             SwitchRow(tr("Enabled"), state.enable, vm::setEditorEnable)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                FormTextField(
                     value = state.port,
                     onValueChange = vm::setEditorPort,
-                    label = { Text(tr("Port")) },
+                    label = tr("Port"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = (state.port.toIntOrNull() ?: 0) !in 1..65535,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = state.listen,
                     onValueChange = vm::setEditorListen,
-                    label = { Text(tr("Listen IP (blank = all)")) },
+                    label = tr("Listen IP (blank = all)"),
                     singleLine = true,
                     modifier = Modifier.weight(1.4f),
                 )
@@ -195,15 +195,50 @@ fun InboundEditorScreen(
                 tr("Protocol"), state.protocol,
                 InboundTemplates.protocols(state.panel380, state.panel3100), state.isNew, vm::setEditorProtocol,
             )
+            if (state.stream.string("security") == "reality") Text(tr("REALITY requires clients supporting X25519MLKEM768."))
+            if (state.panel3130) {
+                if (state.protocol == "tun") state.settingsObject?.let { obj ->
+                    Field("GUID",obj.string("guid"), { vm.setEditorSettings(obj.putString("guid",it).toString()) })
+                }
+                if (state.protocol !in listOf("tun","amneziawg","tuic","mtproto"))
+                    net.yukh.xui.ui.components.MaskFields(state.stream,true,vm::setEditorStreamRaw)
+            }
             ProtocolSettingsFields(state, vm)
+            if (state.panel3130 && !state.isNew && state.loaded != null) {
+                InboundTools(state, vm)
+                net.yukh.xui.ui.screen.clients.DetachControl(state.id, vm.repo) { vm.closeEditor(); vm.load(true) }
+                MoveInboundControl(state, vm)
+            }
+            if (state.panel3130 && state.protocol in listOf("wireguard", "amneziawg")) {
+                state.settingsObject?.let { settings ->
+                    val config = if (state.protocol == "amneziawg") settings.child("server") else settings
+                    Field(tr("Client AllowedIPs"), config.string("clientAllowedIPs"), vm::setClientRoutes)
+                    if (state.protocol == "amneziawg") {
+                        var generation by remember { mutableStateOf("3.1") }
+                        var confirm by remember { mutableStateOf(false) }
+                        LabeledDropdown("AmneziaWG", generation, listOf("1.0", "2.0", "3.1"), true) { generation = it }
+                        OutlinedButton(onClick = { confirm = true }) { Text(tr("Generate profile")) }
+                        if (confirm) androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { confirm = false },
+                            title = { Text("AmneziaWG " + generation) },
+                            text = { Text(tr("Replace parameters? All devices will need updated profiles.")) },
+                            confirmButton = { TextButton(onClick = {
+                                confirm = false
+                                vm.regenerateAwg(generation)
+                            }) { Text(tr("Generate profile")) } },
+                            dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
+                        )
+                    }
+                }
+            }
 
             HorizontalDivider()
 
             // ---- Limits ----
-            OutlinedTextField(
+            FormTextField(
                 value = state.totalGb,
                 onValueChange = vm::setEditorTotalGb,
-                label = { Text(tr("Traffic limit (GB, 0 = unlimited)")) },
+                label = tr("Traffic limit (GB, 0 = unlimited)"),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
@@ -280,10 +315,36 @@ fun InboundEditorScreen(
                 HorizontalDivider()
 
                 // ---- Security ----
-                val securities = InboundCapabilities.securities(state.protocol, state.network)
+                if (state.panel3130 && state.network in listOf("ws", "xhttp", "httpupgrade")) {
+                    if (state.network == "xhttp") {
+                        val xhttp = state.stream.child("xhttpSettings")
+                        Field(tr("Path"), xhttp.string("path"), vm::setXhttpPath)
+                        Field("HTTP/2 · MaxReadFrameSize", xhttp.child("h2Params").string("MaxReadFrameSize"),
+                            vm::setFrameSize, placeholder = "16384–16777215", numeric = true, isError = !state.frameSizeValid)
+                    }
+                    TextButton(onClick = {
+                        val path = "/" + java.util.UUID.randomUUID().toString().take(12)
+                        when (state.network) {
+                            "ws" -> vm.setWsPath(path)
+                            "httpupgrade" -> vm.setHttpPath(path)
+                            else -> vm.setXhttpPath(path)
+                        }
+                    }) { Text(tr("Random path")) }
+                }
+                val securities = if (state.supportsShadowsocksReality)
+                    listOf("none", "tls", "reality")
+                else InboundCapabilities.securities(state.protocol, state.network)
                 if (securities.isNotEmpty()) {
                     SectionTitle(tr("Security"))
                     LabeledDropdown(tr("Security"), state.security, securities, securities.size > 1, vm::setSecurity)
+                    if (state.shadowsocksReality) {
+                        Text(
+                            tr("Shadowsocks with REALITY requires TCP transport and disables native UDP."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.supportsShadowsocksReality) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.error,
+                        )
+                    }
                     when (state.security) {
                         "tls" -> {
                             val tls = state.stream.child("tlsSettings")
@@ -320,7 +381,7 @@ fun InboundEditorScreen(
                         mutableStateOf(keygenJson.encodeToString(JsonElement.serializer(), state.stream))
                     }
                     var streamErr by remember(showStreamAdvanced) { mutableStateOf<String?>(null) }
-                    OutlinedTextField(
+                    FormTextField(
                         value = streamText,
                         onValueChange = { txt ->
                             streamText = txt
@@ -328,9 +389,9 @@ fun InboundEditorScreen(
                                 .onSuccess { streamErr = null; vm.setEditorStreamRaw(it) }
                                 .onFailure { streamErr = invalidJsonMsg }
                         },
-                        label = { Text("streamSettings") },
+                        label = "streamSettings",
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                        inputModifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
                     )
                     streamErr?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
@@ -377,11 +438,11 @@ fun InboundEditorScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
-                    value = state.settingsText,
+                FormTextField(
+                    value = state.displayedSettingsText,
                     onValueChange = vm::setEditorSettings,
-                    label = { Text("settings") },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                    label = "settings",
+                    inputModifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
                     textStyle = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -420,19 +481,21 @@ fun InboundEditorScreen(
     }
 
     if (showDatePicker) {
-        val pickerState = androidx.compose.material3.rememberDatePickerState(
-            initialSelectedDateMillis = state.expiryTime.takeIf { it > 0 },
-        )
-        androidx.compose.material3.DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let(vm::setEditorExpiry)
-                    showDatePicker = false
-                }) { Text(tr("OK")) }
-            },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(tr("Cancel")) } },
-        ) { androidx.compose.material3.DatePicker(state = pickerState) }
+        net.yukh.xui.ui.components.LocalizedCalendar {
+            val pickerState = androidx.compose.material3.rememberDatePickerState(
+                initialSelectedDateMillis = state.expiryTime.takeIf { it > 0 },
+            )
+            androidx.compose.material3.DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pickerState.selectedDateMillis?.let(vm::setEditorExpiry)
+                        showDatePicker = false
+                    }) { Text(tr("OK")) }
+                },
+                dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(tr("Cancel")) } },
+            ) { androidx.compose.material3.DatePicker(state = pickerState) }
+        }
     }
 
     if (confirmDelete) {
@@ -477,11 +540,11 @@ private fun Field(
     numeric: Boolean = false,
     isError: Boolean = false,
 ) {
-    OutlinedTextField(
+    FormTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
+        label = label,
+        hint = placeholder,
         singleLine = true,
         isError = isError,
         keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
@@ -499,10 +562,10 @@ private fun ProtocolSettingsFields(state: InboundEditorState, vm: InboundsViewMo
             LabeledDropdown(tr("Method"), method, InboundTemplates.SS_INBOUND_METHODS, true, vm::setSsMethod)
             if (InboundTemplates.isSs2022(method)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
+                    FormTextField(
                         value = settings.string("password"),
                         onValueChange = vm::setSsPassword,
-                        label = { Text(tr("Password")) },
+                        label = tr("Password"),
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                         modifier = Modifier.weight(1f),
@@ -529,10 +592,10 @@ private fun ProtocolSettingsFields(state: InboundEditorState, vm: InboundsViewMo
         "masque" -> {
             // Local text keeps a half-typed separator from being parsed away while typing.
             var pool by remember { mutableStateOf(settings.strings("address").joinToString(", ")) }
-            OutlinedTextField(
+            FormTextField(
                 value = pool,
                 onValueChange = { pool = it; vm.setMasqueAddressPool(parseCsv(it)) },
-                label = { Text(tr("Address pool")) },
+                label = tr("Address pool"),
                 supportingText = { Text(tr("Tunnel addresses are leased from these prefixes — at most one IPv4 and one IPv6.")) },
                 isError = parseCsv(pool).isEmpty(),
                 singleLine = true,
@@ -567,14 +630,14 @@ private fun LabeledDropdown(
         expanded = expanded && enabled,
         onExpandedChange = { if (enabled) expanded = it },
     ) {
-        OutlinedTextField(
+        FormTextField(
             value = value,
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
-            label = { Text(label) },
+            label = label,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(),
+            inputModifier = Modifier.fillMaxWidth().menuAnchor(),
         )
         ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             options.forEach { opt ->
@@ -597,7 +660,7 @@ private fun VlessKeygenDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("VLESS encryption key")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
                     loading -> Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)

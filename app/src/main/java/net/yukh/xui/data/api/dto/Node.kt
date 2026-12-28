@@ -46,6 +46,13 @@ data class Node(
     val heartbeatAgeMillis: Long? = null,
     val unavailableMetrics: List<String> = emptyList(),
     val transitive: Boolean = false,
+    val configDirty: Boolean? = null,
+    val xrayState: String = "",
+    val xrayError: String = "",
+    val routingHash: String = "",
+    val routingError: String = "",
+    val onlineObservation: kotlinx.serialization.json.JsonObject? = null,
+    val telemetry: kotlinx.serialization.json.JsonObject? = null,
 ) {
     val online: Boolean get() = status.equals("online", ignoreCase = true)
 
@@ -103,4 +110,10 @@ data class NodeModel(
     val inboundSyncMode: String = "all",
     val inboundTags: List<String> = emptyList(),
     val outboundTag: String = "",
+)
+
+@Serializable
+data class NodeOverview(
+    val nodes: List<Node>,
+    val fleet: kotlinx.serialization.json.JsonObject,
 )

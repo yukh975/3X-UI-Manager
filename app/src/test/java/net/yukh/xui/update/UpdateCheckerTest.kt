@@ -1,10 +1,17 @@
 package net.yukh.xui.update
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateCheckerTest {
+
+    @Test
+    fun stripUpdateHeadingsButPreserveIssueNumbers() {
+        val notes = "### Формы\n- Fix #42\n\n## Navigation\n- Previous\n  page"
+        assertEquals("Формы\n- Fix #42\n\nNavigation\n- Previous page", UpdateChecker.reflowNotes(notes))
+    }
 
     @Test
     fun `a later build of the same day is an update`() {

@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.yukh.xui.data.prefs.ConnectionProfile
 import net.yukh.xui.i18n.tr
@@ -79,9 +78,9 @@ fun ProfileSwitcherSheet(
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },
-                    headlineContent = { Text(p.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    headlineContent = { Text(p.label) },
                     supportingContent = {
-                        Text(p.baseUrl, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        Text(p.baseUrl,
                             style = MaterialTheme.typography.labelMedium)
                     },
                     trailingContent = {

@@ -17,7 +17,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.api.dto.MetricPoint
 import net.yukh.xui.i18n.tr
 import net.yukh.xui.ui.format.formatBytes
@@ -90,6 +90,7 @@ fun MetricHistoryDialog(
     state: MetricChartState,
     onBucket: (Int) -> Unit,
     onDismiss: () -> Unit,
+    bucketOptions: List<Pair<Int, String>> = BUCKET_OPTIONS,
 ) {
     val colors = listOf(
         MaterialTheme.colorScheme.primary,
@@ -103,21 +104,21 @@ fun MetricHistoryDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Interval selector — dropdown menu.
                 var expanded by remember { mutableStateOf(false) }
-                val selectedLabel = BUCKET_OPTIONS.firstOrNull { it.first == state.bucket }?.second ?: ""
+                val selectedLabel = bucketOptions.firstOrNull { it.first == state.bucket }?.second ?: ""
                 ExposedDropdownMenuBox(
                     expanded = expanded,
                     onExpandedChange = { expanded = it },
                 ) {
-                    OutlinedTextField(
+                    FormTextField(
                         value = tr(selectedLabel),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text(tr("Interval")) },
+                        label = tr("Interval"),
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(),
+                        inputModifier = Modifier.fillMaxWidth().menuAnchor(),
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        BUCKET_OPTIONS.forEach { (bucket, label) ->
+                        bucketOptions.forEach { (bucket, label) ->
                             DropdownMenuItem(
                                 text = { Text(tr(label)) },
                                 onClick = {

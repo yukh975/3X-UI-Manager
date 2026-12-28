@@ -26,7 +26,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
+import net.yukh.xui.ui.components.EditorTopBar
 import net.yukh.xui.ui.components.Field
 import net.yukh.xui.ui.components.LabeledDropdown
 import net.yukh.xui.ui.components.PanelFeatureUnsupported
@@ -52,6 +52,7 @@ import net.yukh.xui.ui.components.SectionTitle
 @Composable
 fun GeodataScreen(onClose: () -> Unit, vm: GeodataViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val close = net.yukh.xui.ui.components.discardGuard(state.dirty, onClose)
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.load() }
     val lang = LocalAppLanguage.current
@@ -61,10 +62,10 @@ fun GeodataScreen(onClose: () -> Unit, vm: GeodataViewModel = hiltViewModel()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(tr("Geodata auto-update")) },
+            EditorTopBar(
+                title = tr("Geodata auto-update"),
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close")) }
+                    IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close")) }
                 },
                 actions = {
                     if (state.available) TextButton(onClick = vm::save, enabled = state.canSave) {

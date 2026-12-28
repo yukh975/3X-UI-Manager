@@ -36,6 +36,8 @@ data class NodesUiState(
     val updatingIds: Set<Int> = emptySet(),
     val restartingIds: Set<Int> = emptySet(),
     val panel3120: Boolean = false,
+    val panel3130: Boolean = false,
+    val fleet: kotlinx.serialization.json.JsonObject? = null,
     // Proxied traffic this month per node id (Σ up+down of that node's inbounds).
     val trafficByNode: Map<Int, ServerTraffic> = emptyMap(),
     // Node mTLS dialog
@@ -107,12 +109,29 @@ class NodesViewModel @Inject constructor(
         // The Nodes screen doesn't poll, so reload it when the active panel
         // profile changes (the user switched panels).
         viewModelScope.launch {
-            repo.activeProfileId.drop(1).collect {
+            repo.connectionEpoch.drop(1).collect {
                 _state.update { NodesUiState() }
                 load(force = true)
             }
         }
     }
+
+    suspend fun sharedRouting() = repo.sharedRouting()
+    suspend fun saveRouting(body: kotlinx.serialization.json.JsonObject) = repo.saveSharedRouting(body)
+
+    private suspend fun readNodes(profile: String?): Result<List<Node>> {
+        if (panelVersionAtLeast(repo.panelVersion(), 3, 13, 0)) {
+            val overview = repo.nodeOverview().getOrNull()
+            if (repo.activeProfileId.value == profile) {
+                _state.update { it.copy(panel3130 = true, fleet = overview?.fleet) }
+            }
+            if (overview != null) return Result.success(overview.nodes)
+        }
+        return repo.listNodes()
+    }
+
+    suspend fun nodeMetricHistory(id: Int, metric: String, bucket: Int) =
+        repo.nodeMetricHistory(id, metric, bucket)
 
     fun load(force: Boolean = false) {
         if (_state.value.refreshing) return
@@ -120,7 +139,7 @@ class NodesViewModel @Inject constructor(
         _state.update { it.copy(refreshing = true, loading = it.loading || firstLoad, error = if (force) null else it.error) }
         val profile = repo.activeProfileId.value
         viewModelScope.launch {
-            val result = repo.listNodes()
+            val result = readNodes(profile)
             val supportsLiveNodes = result.isSuccess && panelVersionAtLeast(repo.panelVersion(), 3, 12, 0)
             if (repo.activeProfileId.value != profile) return@launch
             result.onSuccess { list ->
@@ -155,7 +174,7 @@ class NodesViewModel @Inject constructor(
     suspend fun refreshLiveNodes() {
         if (!_state.value.panel3120 || _state.value.refreshing) return
         val profile = repo.activeProfileId.value
-        val result = repo.listNodes()
+        val result = readNodes(profile)
         if (repo.activeProfileId.value != profile || _state.value.refreshing) return
         _state.update { state ->
             result.fold(

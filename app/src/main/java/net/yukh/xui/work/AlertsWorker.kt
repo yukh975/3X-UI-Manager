@@ -1,5 +1,8 @@
 package net.yukh.xui.work
 
+import net.yukh.xui.data.api.DemoPanel
+import net.yukh.xui.BuildConfig
+import net.yukh.xui.i18n.resolveLanguage
 import android.content.Context
 import androidx.core.content.edit
 import androidx.hilt.work.HiltWorker
@@ -54,19 +57,18 @@ class AlertsWorker @AssistedInject constructor(
 
     private val state =
         applicationContext.getSharedPreferences("xui_alert_state", Context.MODE_PRIVATE)
-    private val lang get() = settings.getLanguage()
+    private val lang get() = resolveLanguage(settings.getLanguage(), java.util.Locale.getDefault().language)
 
     override suspend fun doWork(): Result {
         if (!settings.getAlertsEnabled()) return Result.success()
         for (profile in connections.getProfiles()) {
-            runCatching { checkPanel(profile) }
+            if (!BuildConfig.GOOGLE_PLAY || profile.baseUrl != DemoPanel.URL) runCatching { checkPanel(profile) }
         }
         return Result.success()
     }
 
     private suspend fun checkPanel(profile: ConnectionProfile) {
-        val token = (profile.auth as? ConnectionAuth.Token)?.token ?: return
-        val api = XuiApiFactory.tokenAuthed(profile.baseUrl, profile.allowInsecureTls, token, json)
+        if (profile.auth !is ConnectionAuth.Token) return
         val panelName = profile.label
         val host = PanelSettings.hostOf(profile.baseUrl)
 
@@ -94,6 +96,7 @@ class AlertsWorker @AssistedInject constructor(
         // 2. Panel-API health (Xray / clients / nodes) — best-effort. The panel is
         //    often firewalled off the phone, so an unreachable API (or a 401) is
         //    silently skipped, never a reachability alert.
+        val api = XuiApiFactory.tokenAuthed(profile, json)
         val status = runCatching { api.getServerStatus() }.getOrNull()
         if (status?.success != true || status.obj == null) return
 
@@ -191,7 +194,7 @@ class AlertsWorker @AssistedInject constructor(
     private fun raise(key: String, channel: String, title: String, text: String) {
         if (state.getBoolean(key, false)) return
         state.edit { putBoolean(key, true) }
-        Notifier.notify(applicationContext, channel, key, title, text)
+        Notifier.notify(applicationContext, channel, key, title, text, lang)
     }
 
     private fun clear(key: String) {

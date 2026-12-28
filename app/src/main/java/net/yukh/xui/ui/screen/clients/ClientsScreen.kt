@@ -1,20 +1,25 @@
 package net.yukh.xui.ui.screen.clients
 
+import net.yukh.xui.ui.format.formatLogDate
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,8 +28,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -42,11 +48,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -64,9 +68,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -74,6 +80,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.json.Json
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.api.dto.Client
 import net.yukh.xui.data.api.dto.isValidBulkAdTag
 import net.yukh.xui.i18n.LocalAppLanguage
@@ -90,8 +97,10 @@ import net.yukh.xui.ui.format.formatLastOnline
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClientsScreen(
+    onLogs: (String) -> Unit = {},
     onOpenGroups: () -> Unit = {},
     vm: ClientsViewModel = hiltViewModel(),
+    compactHeight: Boolean = false,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -128,6 +137,12 @@ fun ClientsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer); vm.stopPolling() }
     }
 
+    LaunchedEffect(state.searchQuery, state.filters, state.sort) {
+        if (state.paged) {
+            kotlinx.coroutines.delay(350)
+            vm.go(1)
+        }
+    }
     // Hardware back exits selection mode first.
     BackHandler(enabled = state.selectionMode) { vm.exitSelection() }
 
@@ -155,13 +170,47 @@ fun ClientsScreen(
                 )
             }
 
-            state.items.isEmpty() -> Box(
+            state.items.isEmpty() && !state.paged -> Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) { Text(tr("No clients yet.")) }
 
             else -> Column(modifier = Modifier.fillMaxSize()) {
+                val pages = ((state.totalRows + 99) / 100).coerceAtLeast(1)
+                val hasPages = state.paged && (pages > 1 || state.page > 1)
+                val totalLabel = tr("Clients") + " · " + state.totalRows
+                val pageControls: @Composable (Modifier) -> Unit = { modifier ->
+                    val pageInfo = tr("Page") + " " + state.page + "/" + pages + " · " + totalLabel
+                    Row(
+                        modifier = modifier,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton({ vm.go(state.page - 1) }, enabled = state.page > 1 && !state.refreshing) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, tr("Previous page"))
+                        }
+                        Text(
+                            "${state.page}/$pages",
+                            style = MaterialTheme.typography.labelMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.weight(1f).semantics { contentDescription = pageInfo },
+                        )
+                        IconButton({ vm.go(state.page + 1) }, enabled = state.page < pages && !state.refreshing) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, tr("Next page"))
+                        }
+                    }
+                }
+                if (hasPages) {
+                    Text(
+                        totalLabel,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!state.onlineKnown) Text(tr("Online status unavailable"), Modifier.padding(8.dp))
                 if (state.selectionMode) {
+                    if (hasPages) pageControls(Modifier.widthIn(max = 240.dp).align(Alignment.CenterHorizontally))
+                    if (state.paged) LookupSelected(vm.repo, state.selectedEmails)
                     SelectionBar(
                         count = state.selectedEmails.size,
                         busy = state.bulkInFlight,
@@ -174,17 +223,12 @@ fun ClientsScreen(
                         onDelete = { confirmBulkDelete = true },
                     )
                 } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        OutlinedTextField(
+                    val search: @Composable (Modifier) -> Unit = { modifier ->
+                        FormTextField(
                             value = state.searchQuery,
                             onValueChange = vm::setSearchQuery,
-                            label = { Text(tr("Search email, ID, UUID…"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            label = tr("Search"),
+                            hint = tr("Email, Telegram ID, UUID"),
                             singleLine = true,
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                             trailingIcon = {
@@ -194,8 +238,10 @@ fun ClientsScreen(
                                     }
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = modifier,
                         )
+                    }
+                    val actions: @Composable () -> Unit = {
                         IconButton(onClick = { showFilters = true }) {
                             BadgedBox(
                                 badge = {
@@ -233,6 +279,28 @@ fun ClientsScreen(
                             }
                         }
                     }
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        val wide = maxWidth >= 600.dp * LocalDensity.current.fontScale ||
+                            (compactHeight && maxWidth >= 560.dp)
+                        Column {
+                            if (!wide) search(Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                if (wide) search(Modifier.weight(1f))
+                                if (hasPages) {
+                                    pageControls(if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f))
+                                } else if (state.paged) {
+                                    Text(
+                                        totalLabel,
+                                        modifier = if (wide) Modifier.padding(horizontal = 8.dp) else Modifier.weight(1f),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                } else if (!wide) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                actions()
+                            }
+                        }
+                    }
                 }
 
                 val visible = state.visibleItems
@@ -248,14 +316,14 @@ fun ClientsScreen(
                     LazyColumn(
                         state = clientListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(visible, key = { it.email.ifBlank { it.id.toString() } }) { client ->
                             ClientRow(
                                 client = client,
                                 speed = state.speedByClient[client.email],
-                                online = client.email in state.online,
+                                online = if (state.onlineKnown) client.email in state.online else null,
                                 selected = client.email in state.selectedEmails,
                                 selectionMode = state.selectionMode,
                                 onClick = {
@@ -271,15 +339,6 @@ fun ClientsScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = vm::openCreateEditor,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = tr("Add client"))
-        }
-
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -289,6 +348,7 @@ fun ClientsScreen(
     val selectedEmail = state.selectedClientEmail
     if (selectedEmail != null) {
         ClientShareSheet(
+            detail = state.detail,
             email = selectedEmail,
             links = state.selectedLinks,
             loading = state.linksLoading,
@@ -304,11 +364,13 @@ fun ClientsScreen(
             onGenerateHappLink = vm::generateHappLink,
             sheetState = sheetState,
             onDismiss = vm::closeShareSheet,
+            onClone = if (state.panel3120) ({ vm.cloneClient(selectedEmail) }) else null,
             onEdit = { vm.openEditEditor(selectedEmail) },
             onDelete = { vm.deleteClient(selectedEmail) },
             onIpLog = { vm.openIpLog(selectedEmail); vm.closeShareSheet() },
             onResetTraffic = { vm.resetClientTraffic(selectedEmail) },
             onWireGuardDevices = if (state.wireGuardAvailable) vm::openWireGuardDevices else null,
+            onLogs = { vm.closeShareSheet(); onLogs(selectedEmail) },
             onHistory = if (state.panel3120) vm::openClientHistory else null,
         )
     }
@@ -339,7 +401,7 @@ fun ClientsScreen(
                             Column {
                                 Text(e.ip, style = MaterialTheme.typography.bodyMedium)
                                 val sub = listOfNotNull(
-                                    e.time.takeIf { it.isNotBlank() },
+                                    formatLogDate(e.time, LocalAppLanguage.current).takeIf { it.isNotBlank() },
                                     e.node.takeIf { it.isNotBlank() }?.let { "@ $it" },
                                 ).joinToString("  ")
                                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -501,12 +563,16 @@ fun ClientsScreen(
     }
 
     if (confirmDeleteOrphans) {
+        var ready by remember { mutableStateOf(!state.paged) }
         AlertDialog(
             onDismissRequest = { confirmDeleteOrphans = false },
             title = { Text(tr("Delete unbound clients?")) },
-            text = { Text(tr("Removes every client not attached to any inbound, with their traffic and links. This can't be undone.")) },
+            text = { Column {
+                if (state.paged) OrphanAudit(vm.repo) { ready = true }
+                Text(tr("Removes every client not attached to any inbound, with their traffic and links. This can't be undone."))
+            } },
             confirmButton = {
-                TextButton(onClick = { vm.deleteOrphanClients(); confirmDeleteOrphans = false }) {
+                TextButton(enabled = ready, onClick = { vm.deleteOrphanClients(); confirmDeleteOrphans = false }) {
                     Text(tr("Delete"), color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -518,12 +584,12 @@ fun ClientsScreen(
     // (activity window) so its insets/keyboard handling work correctly.
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ClientRow(
     client: Client,
     speed: Pair<Long, Long>?,
-    online: Boolean,
+    online: Boolean?,
     selected: Boolean,
     selectionMode: Boolean,
     onClick: () -> Unit,
@@ -556,29 +622,28 @@ private fun ClientRow(
                         .size(12.dp)
                         .background(
                             // Online = clear green; offline = muted gray.
-                            color = if (online) Color(0xFF34C759)
+                            color = if (online == null) Color.Transparent else if (online) Color(0xFF34C759)
                             else MaterialTheme.colorScheme.outline,
                             shape = CircleShape,
                         ),
                 )
+                val clientName = client.email.ifBlank { tr("(no email)") }
                 Text(
-                    text = client.email.ifBlank { tr("(no email)") },
+                    text = clientName,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = 8.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (!selectionMode) {
                     Switch(
                         checked = client.enable,
                         onCheckedChange = onToggleEnabled,
-                        modifier = Modifier.padding(start = 4.dp),
+                        modifier = Modifier.padding(start = 4.dp).semantics { contentDescription = clientName },
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("↑ ${client.up.formatBytes()}", style = MaterialTheme.typography.labelMedium)
                 Text("↓ ${client.down.formatBytes()}", style = MaterialTheme.typography.labelMedium)
                 if (client.quota > 0) {
@@ -679,19 +744,19 @@ private fun BulkAdjustDialog(
         onDismissRequest = onDismiss,
         title = { Text("${tr("Adjust")} ($count)") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FormTextField(
                     value = days,
                     onValueChange = { days = it.filter { c -> c.isDigit() || c == '-' } },
-                    label = { Text(tr("Add days (+/-)")) },
+                    label = tr("Add days (+/-)"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = gb,
                     onValueChange = { gb = it.filter { c -> c.isDigit() || c == '-' || c == '.' } },
-                    label = { Text(tr("Add traffic (GB, +/-)")) },
+                    label = tr("Add traffic (GB, +/-)"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
@@ -700,19 +765,19 @@ private fun BulkAdjustDialog(
                     flow = flowLabels.entries.first { it.value == sel }.key
                 }
                 if (panel380) {
-                    OutlinedTextField(
+                    FormTextField(
                         value = hwid,
                         onValueChange = { hwid = it.filter(Char::isDigit).take(4) },
-                        label = { Text(tr("Device limit (0 = unlimited)")) },
+                        label = tr("Device limit (0 = unlimited)"),
                         supportingText = { Text(tr("Empty keeps each client's limit. Lowering it removes the extra registered devices.")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    FormTextField(
                         value = adTag,
                         onValueChange = { adTag = it.filter { c -> c.isLetterOrDigit() }.take(32) },
-                        label = { Text(tr("MTProto ad tag")) },
+                        label = tr("MTProto ad tag"),
                         supportingText = { Text(tr("32 hex characters to set, none to clear, empty to keep. MTProto inbounds only.")) },
                         isError = !adTagValid,
                         singleLine = true,

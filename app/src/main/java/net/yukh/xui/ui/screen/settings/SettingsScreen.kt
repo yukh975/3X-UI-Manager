@@ -10,19 +10,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,13 +26,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,13 +41,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.BuildConfig
 import net.yukh.xui.i18n.LANG_EN
 import net.yukh.xui.i18n.LANG_RU
@@ -246,7 +243,9 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(tr("Panel alerts"), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                tr("Client expiry, traffic limits, inbounds & node status"),
+                                if (BuildConfig.GOOGLE_PLAY) {
+                                    tr("In the background, check saved panels, nodes and ports for outages, expiry and traffic limits. Notifications may show client and server names.")
+                                } else tr("Client expiry, traffic limits, inbounds & node status"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -266,14 +265,14 @@ fun SettingsScreen(
                     }
                     if (alerts) {
                         HorizontalDivider()
-                        OutlinedTextField(
+                        FormTextField(
                             value = panelPort,
                             onValueChange = { raw ->
                                 val t = raw.filter(Char::isDigit).take(5)
                                 panelPort = t
                                 t.toIntOrNull()?.takeIf { it in 1..65535 }?.let(vm::setAlertPanelPort)
                             },
-                            label = { Text(tr("Panel port")) },
+                            label = tr("Panel port"),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
@@ -294,7 +293,7 @@ fun SettingsScreen(
                                 .padding(top = 24.dp, bottom = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            OutlinedTextField(
+                            FormTextField(
                                 value = expiryDays,
                                 onValueChange = { raw ->
                                     val t = raw.filter(Char::isDigit).take(3)
@@ -302,12 +301,12 @@ fun SettingsScreen(
                                     t.toIntOrNull()?.takeIf { it in 1..365 }
                                         ?.let(vm::setAlertExpiryDays)
                                 },
-                                label = { Text(tr("Days before expiry")) },
+                                label = tr("Days before expiry"),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                             )
-                            OutlinedTextField(
+                            FormTextField(
                                 value = trafficPct,
                                 onValueChange = { raw ->
                                     val t = raw.filter(Char::isDigit).take(3)
@@ -315,7 +314,7 @@ fun SettingsScreen(
                                     t.toIntOrNull()?.takeIf { it in 1..100 }
                                         ?.let(vm::setAlertTrafficPct)
                                 },
-                                label = { Text(tr("Traffic threshold (%)")) },
+                                label = tr("Traffic threshold (%)"),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
@@ -336,7 +335,12 @@ fun SettingsScreen(
             // Before sign-in there is no ⋮ menu, so About stays reachable from here.
             if (showAbout) {
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SettingRow(title = tr("About"), onClick = { showAboutScreen = true })
+                    Row(Modifier.fillMaxWidth().clickable { showAboutScreen = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("About"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        if (BuildConfig.GOOGLE_PLAY) UpdateIcon(Icons.Outlined.Info)
+                    }
                 }
             }
         }
@@ -368,20 +372,20 @@ private fun SetPasscodeDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit
         onDismissRequest = onDismiss,
         title = { Text(tr("Set passcode")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Set a 4–8 digit passcode"), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
+                FormTextField(
                     value = pin,
                     onValueChange = { pin = it.filter(Char::isDigit).take(8) },
-                    label = { Text(tr("Passcode")) },
+                    label = tr("Passcode"),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = confirm,
                     onValueChange = { confirm = it.filter(Char::isDigit).take(8) },
-                    label = { Text(tr("Confirm passcode")) },
+                    label = tr("Confirm passcode"),
                     singleLine = true,
                     isError = confirm.isNotEmpty() && confirm != pin,
                     visualTransformation = PasswordVisualTransformation(),
@@ -418,11 +422,11 @@ private fun LanguageRow(label: String, selected: Boolean, onSelect: () -> Unit) 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onSelect)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onSelect)
+        RadioButton(selected = selected, onClick = null)
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
     }
 }

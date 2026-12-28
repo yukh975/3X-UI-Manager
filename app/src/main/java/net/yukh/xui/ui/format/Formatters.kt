@@ -1,8 +1,6 @@
 package net.yukh.xui.ui.format
 
 import androidx.compose.runtime.compositionLocalOf
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.ln
@@ -41,7 +39,7 @@ fun Long.formatBytes(): String {
 fun Long.formatExpiry(lang: String = LANG_EN): String {
     if (this == 0L) return tr(lang, "Never")
     val now = System.currentTimeMillis()
-    val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(this))
+    val date = localizedDate(this, lang)
     return if (this < now) tr(lang, "Expired") + " " + date else date
 }
 
@@ -50,7 +48,7 @@ fun Long.formatExpiry(lang: String = LANG_EN): String {
  *  so a date alone would hide half of what was set. */
 fun Long.formatDateTime(lang: String = LANG_EN): String =
     if (this == 0L) tr(lang, "Never")
-    else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(this))
+    else localizedDate(this, lang, withTime = true)
 
 /** The phone's UTC offset at that instant, e.g. "UTC+03:00" — the clock the
  *  expiry above is expressed in, so nobody has to guess whose it is. */
@@ -64,20 +62,20 @@ fun Long.localZoneLabel(): String {
 /** The same instant in another time zone, or null when the id is not a real
  *  zone — the panel's `timeLocation` defaults to "Local", which says nothing an
  *  outside caller can resolve. */
-fun Long.formatDateTimeInZone(zoneId: String): String? {
+fun Long.formatDateTimeInZone(zoneId: String, lang: String = LANG_EN): String? {
     if (this <= 0L || zoneId.isBlank() || zoneId.equals("Local", ignoreCase = true)) return null
     val zone = TimeZone.getTimeZone(zoneId)
     if (zone.id != zoneId) return null
-    return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = zone }.format(Date(this))
+    return localizedDate(this, lang, withTime = true, zone = zone)
 }
 
 /** Plain calendar date for an expiry timestamp (Unix ms). 0 → "Never". */
 fun Long.formatDate(lang: String = LANG_EN): String =
-    if (this == 0L) tr(lang, "Never") else SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(this))
+    if (this == 0L) tr(lang, "Never") else localizedDate(this, lang)
 
 /** Short day.month for a period start, e.g. "01.06" (Unix ms). 0 → "". */
-fun Long.formatDayMonth(): String =
-    if (this <= 0L) "" else SimpleDateFormat("dd.MM", Locale.US).format(Date(this))
+fun Long.formatDayMonth(lang: String = LANG_EN): String =
+    if (this <= 0L) "" else localizedDate(this, lang, short = true)
 
 /** Days remaining until expiry (Unix ms). 0 → "Never"; already past → "Expired";
  *  otherwise the whole-day count with a short unit ("12 d" / "12 дн."). */

@@ -1,5 +1,5 @@
 default:
-  image: gradle:8.10.2-jdk21
+  image: gradle:8.11.1-jdk21
   tags: [docker]
   interruptible: true
   before_script:
@@ -11,9 +11,9 @@ default:
     - export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
     # Runner caches are local, so the v0.15.5 tag job on a cache-less runner died on a dl.google.com outage.
     # The SDK is mirrored in this project's package registry; whichever job installs it from Google seeds it.
-    - SDK_BUNDLE_URL="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/android-sdk/35.0.0/android-sdk.tar.gz"
+    - SDK_BUNDLE_URL="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/android-sdk/36-35.0.0/android-sdk.tar.gz"
     - |
-      if [ ! -d "$ANDROID_HOME/platforms/android-35" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+      if [ ! -d "$ANDROID_HOME/platforms/android-36" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
         rm -rf "$ANDROID_HOME" && mkdir -p "$ANDROID_HOME"
         if curl -4 -fsSL --retry 5 --retry-all-errors --header "JOB-TOKEN: $CI_JOB_TOKEN" -o /tmp/android-sdk.tar.gz "$SDK_BUNDLE_URL"; then
           echo ">>> Android SDK restored from the package registry"
@@ -26,7 +26,7 @@ default:
           unzip -q /tmp/cmdline.zip -d "$ANDROID_HOME/cmdline-tools"
           mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;35.0.0" > /dev/null
           tar -czf /tmp/android-sdk.tar.gz -C "$ANDROID_HOME" --exclude=./cmdline-tools .
           curl -4 -fsS --request PUT --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file /tmp/android-sdk.tar.gz "$SDK_BUNDLE_URL" \
             && echo ">>> SDK mirrored to the package registry" || echo "!!! SDK mirror upload failed"
@@ -46,7 +46,7 @@ stages:
 # The SDK gets a fixed key: keyed on app/build.gradle.kts it was re-downloaded on every
 # version bump (versionCode lives there), and dl.google.com is flaky from the home runners.
 cache:
-  - key: android-sdk-35
+  - key: android-sdk-36-35.0.0
     paths:
       - .android-sdk/
   - key:
@@ -68,11 +68,7 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "web"
     - if: $CI_PIPELINE_SOURCE == "api"
 
-# NOTE: there is no `test:unit` job — the app currently has no unit tests, and
-# it never gated the release anyway (release:publish only needs build:release, so
-# they ran in parallel). When real tests are added, reintroduce a `test` job AND
-# make release:publish `needs` it so it actually blocks a bad release.
-
+# Compile, test and sign both distributions before publishing the experimental APK.
 # Signed release APK — the only APK we ship. The keystore is decoded from
 # RELEASE_KEYSTORE_B64 (a project CI variable) into a scratch file outside the
 # work tree; app/build.gradle.kts reads it via RELEASE_KEYSTORE_FILE + the
@@ -93,7 +89,17 @@ build:release:
         echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RELEASE_KEYSTORE_FILE"
         echo ">>> Keystore decoded ($(wc -c < "$RELEASE_KEYSTORE_FILE") bytes)"
       fi
-    - gradle assembleStandardRelease --no-daemon --stacktrace --warning-mode=summary
+    - test -s "$RELEASE_KEYSTORE_FILE"
+    - >-
+      gradle -PgooglePlay=true --no-daemon --stacktrace --warning-mode=summary
+      :app:testStandardReleaseUnitTest
+      :app:testPlayReleaseUnitTest
+      :app:assembleStandardRelease :app:bundlePlayRelease :app:assemblePlayRelease
+    - |
+      set -- app/build/outputs/bundle/playRelease/*.aab
+      test "$#" = 1 && test -s "$1"
+      jarsigner -J-Duser.language=en -verify "$1" | grep 'jar verified.'
+      test -s app/build/outputs/apk/play/release/3x-ui-manager-play-release.apk
     - rm -f "$RELEASE_KEYSTORE_FILE"
     - |
       if [ -n "$CI_COMMIT_TAG" ]; then
@@ -114,12 +120,18 @@ build:release:
     paths:
       - app/build/outputs/apk/standard/release/3x-ui-manager-standard-release.apk
       - app/build/outputs/mapping/standardRelease/mapping.txt
+      - app/build/outputs/bundle/playRelease/*.aab
+      - app/build/outputs/apk/play/release/3x-ui-manager-play-release.apk
+      - app/build/outputs/mapping/playRelease/mapping.txt
+      - app/build/test-results/test*ReleaseUnitTest/*.xml
+    reports:
+      junit: app/build/test-results/test*ReleaseUnitTest/*.xml
     expire_in: 26 weeks
     when: on_success
 
 # fdroid-flavor APK for F-Droid's reproducible-build check. Built here because
 # local builds are forbidden on the dev host; the toolchain matches the wrapper
-# (gradle 8.10.2, JDK 21) and the reproducibility opt-outs live in
+# (gradle 8.11.1, JDK 21) and the reproducibility opt-outs live in
 # app/build.gradle.kts. Manual on web/API pipelines: only the version actually
 # sent to F-Droid needs it. The APK lands in the generic package
 # xui-android-fdroid/<versionName>/fdroid.apk and is attached to the GitHub
@@ -128,6 +140,8 @@ build:release:
 build:fdroid:
   stage: build
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api" && $PLAY_INTERNAL_ONLY == "true"'
+      when: never
     - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
       when: manual
   variables:

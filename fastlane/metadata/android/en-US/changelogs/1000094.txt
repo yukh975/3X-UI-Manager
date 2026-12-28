@@ -1,0 +1,1 @@
+Dates follow the app language. The add button no longer covers client switches. Update notes have cleaner headings. Subscription checks omit the panel token.

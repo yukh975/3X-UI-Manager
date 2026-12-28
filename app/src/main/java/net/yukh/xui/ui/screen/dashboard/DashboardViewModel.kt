@@ -1,5 +1,6 @@
 package net.yukh.xui.ui.screen.dashboard
 
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -59,9 +60,11 @@ data class OnlineGroup(
 
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
     private val repo: PanelRepository,
 ) : ViewModel() {
 
+    private val chartPrefs = context.getSharedPreferences("chart", 0)
     private val _state = MutableStateFlow(DashboardUiState())
     val state: StateFlow<DashboardUiState> = _state.asStateFlow()
 
@@ -71,7 +74,7 @@ class DashboardViewModel @Inject constructor(
         // When the user switches to another panel, drop the previous panel's data
         // and reload everything (status + the one-shot cards) for the new one.
         viewModelScope.launch {
-            repo.activeProfileId.drop(1).collect {
+            repo.connectionEpoch.drop(1).collect {
                 _state.update {
                     it.copy(
                         status = null, onlineEmails = emptyList(), clientsTotal = null,
@@ -234,12 +237,13 @@ class DashboardViewModel @Inject constructor(
 
     /** Open the history chart for a metric block (default interval = 1 hour). */
     fun openMetricChart(block: MetricBlock) {
-        _state.update { it.copy(metricChart = MetricChartState(block = block, loading = true)) }
+        _state.update { it.copy(metricChart = MetricChartState(block = block, bucket = chartPrefs.getInt("dashboard", MetricChartState(block).bucket), loading = true)) }
         fetchMetricChart()
     }
 
     /** Change the chart's interval (API bucket seconds) and reload. */
     fun setMetricBucket(bucket: Int) {
+        chartPrefs.edit { putInt("dashboard", bucket) }
         val mc = _state.value.metricChart ?: return
         _state.update { it.copy(metricChart = mc.copy(bucket = bucket, loading = true)) }
         fetchMetricChart()

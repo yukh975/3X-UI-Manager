@@ -7,6 +7,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import net.yukh.xui.data.api.dto.TestOutboundResult
 import net.yukh.xui.data.api.dto.defaultOutbound
 import net.yukh.xui.data.api.dto.outboundTag
+import net.yukh.xui.data.json.putString
 import net.yukh.xui.data.json.array
 import net.yukh.xui.data.json.asObject
 import net.yukh.xui.data.json.putArray
@@ -54,11 +56,13 @@ data class OutboundsUiState(
     /** Panel v3.8.0+: AmneziaWG can be chosen as an outbound protocol. */
     val panel380: Boolean = false,
     val panel3100: Boolean = false,
+    val panel3130: Boolean = false,
+    val openVpnEnabled: Boolean = false,
 )
 
 @HiltViewModel
 class OutboundsViewModel @Inject constructor(
-    private val repo: PanelRepository,
+    internal val repo: PanelRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(OutboundsUiState())
@@ -68,14 +72,27 @@ class OutboundsViewModel @Inject constructor(
     private var configObj: JsonObject = JsonObject(emptyMap())
     private var testUrl: String = "https://www.google.com/generate_204"
 
+    init {
+        viewModelScope.launch {
+            repo.connectionEpoch.drop(1).collect {
+                _state.value = OutboundsUiState()
+                load()
+            }
+        }
+    }
+
     fun load() {
+        val profile = repo.activeProfileId.value
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             val panel380 = repo.isPanel380()
-            val panel3100 = panelVersionAtLeast(repo.panelVersion(), 3, 10, 0)
+            val version = repo.panelVersion()
+            val panel3100 = panelVersionAtLeast(version, 3, 10, 0)
+            if (profile != repo.activeProfileId.value) return@launch
             _state.update { it.copy(panel380 = panel380, panel3100 = panel3100) }
             repo.getXraySetting()
                 .onSuccess { env ->
+                    if (profile != repo.activeProfileId.value) return@launch
                     configObj = env.xraySetting.asObject()
                     testUrl = env.outboundTestUrl
                     val list = configObj.array("outbounds").map { it.asObject() }
@@ -83,6 +100,8 @@ class OutboundsViewModel @Inject constructor(
                         it.copy(
                             loading = false, available = true, outbounds = list, dirty = false, error = null,
                             subscriptionOutbounds = env.subscriptionOutbounds,
+                            panel3130 = panelVersionAtLeast(version, 3, 13, 0),
+                            openVpnEnabled = env.openvpnEnabled,
                             testResults = emptyMap(), testing = emptySet(),
                         )
                     }
@@ -97,7 +116,7 @@ class OutboundsViewModel @Inject constructor(
 
     // ---- outbound connectivity test (panel 3.5.0) -------------------------
 
-    fun setTestMode(mode: String) = _state.update { it.copy(testMode = mode) }
+    fun setTestMode(mode: String) = _state.update { it.copy(testMode = mode, testing = emptySet(), testResults = emptyMap(), subTestResults = emptyMap()) }
 
     /** Test an outbound injected by a subscription. They can't be edited (the
      *  panel regenerates them on each refresh), but they are testable and
@@ -128,10 +147,11 @@ class OutboundsViewModel @Inject constructor(
         _state.update { it.copy(testing = it.testing + index) }
         viewModelScope.launch {
             repo.testOutbound(ob, mode)
-                .onSuccess { r ->
+                .takeIf { _state.value.outbounds.getOrNull(index) == ob && mode == _state.value.testMode }
+                ?.onSuccess { r ->
                     _state.update { it.copy(testResults = it.testResults + (index to r), testing = it.testing - index) }
                 }
-                .onFailure { e ->
+                ?.onFailure { e ->
                     _state.update {
                         it.copy(
                             testResults = it.testResults + (index to TestOutboundResult(success = false, error = e.message ?: "test failed")),
@@ -149,6 +169,11 @@ class OutboundsViewModel @Inject constructor(
     }
 
     /** Open the editor pre-filled with an outbound parsed from a share link. */
+    suspend fun parseLink(link: String) = repo.parseOutboundLink(link)
+    suspend fun preflight(settings: JsonObject) = repo.openVpnPreflight(settings)
+    suspend fun vpnStatus() = repo.openVpnStatus()
+    suspend fun reconnect(tag: String) = repo.reconnectOpenVpn(tag)
+
     fun openImported(draft: JsonObject) = _state.update {
         it.copy(editing = EditingOutbound(-1, isNew = true, draft = draft), editorError = null)
     }
@@ -173,31 +198,55 @@ class OutboundsViewModel @Inject constructor(
             _state.update { it.copy(editorError = "Tag is required") }
             return
         }
-        val clash = st.outbounds.withIndex().any { (i, ob) -> i != ed.index && ob.outboundTag() == tag }
+        val clash = st.subscriptionOutbounds.any { it.outboundTag() == tag } || st.outbounds.withIndex().any { (i, ob) -> i != ed.index && ob.outboundTag() == tag }
         if (clash) {
             _state.update { it.copy(editorError = "Tag already used by another outbound") }
             return
         }
         val list = st.outbounds.toMutableList()
-        if (ed.isNew) list.add(ed.draft) else list[ed.index] = ed.draft
-        _state.update { it.copy(outbounds = list, dirty = true, editing = null, editorError = null) }
+        val draft = ed.draft.putString("tag",tag)
+        if (ed.isNew) list.add(draft) else list[ed.index] = draft
+        val old = st.outbounds.getOrNull(ed.index)?.outboundTag()
+        if (!old.isNullOrBlank() && old != tag) {
+            configObj = repairReferences(configObj.putArray("outbounds",list),setOf(old),tag).config
+            list.clear()
+            list.addAll(configObj.array("outbounds").map { it.asObject() })
+        }
+        _state.update { it.copy(outbounds = list, dirty = true, editing = null, editorError = null,
+            testResults = it.remap(list) - ed.index, testing = emptySet()) }
         save()
     }
 
-    fun deleteAt(index: Int) = _state.update {
-        val list = it.outbounds.toMutableList()
-        if (index in list.indices) list.removeAt(index)
-        it.copy(outbounds = list, dirty = true, testResults = emptyMap())
+    internal fun plan(indices: Set<Int>): ReferencePlan {
+        val all = _state.value.outbounds
+        val tags = all.filterIndexed { i, _ -> i in indices }.map { it.outboundTag() }.toSet()
+        val kept = all.filterIndexed { i, _ -> i !in indices }
+        return repairReferences(configObj.putArray("outbounds", kept), tags - kept.map { it.outboundTag() }.toSet())
     }
+
+    fun delete(indices: Set<Int>) {
+        if (_state.value.saving) return
+        if (indices.containsAll(_state.value.outbounds.indices.toList())) {
+            _state.update { it.copy(error = "Keep at least one outbound.") }
+            return
+        }
+        configObj = plan(indices).config
+        val kept = configObj.array("outbounds").map { it.asObject() }
+        _state.update { it.copy(outbounds = kept, dirty = true, testResults = it.remap(kept), testing = emptySet()) }
+    }
+
+    private fun OutboundsUiState.remap(next: List<JsonObject>) =
+        next.mapIndexedNotNull { i, entry -> testResults[outbounds.indexOf(entry)]?.let { i to it } }.toMap()
 
     /** Move the outbound at [index] by [delta] (-1 up / +1 down). Order = priority. */
     fun move(index: Int, delta: Int) = _state.update {
+        if (it.saving) return@update it
         val list = it.outbounds.toMutableList()
         val to = index + delta
         if (index in list.indices && to in list.indices) {
             val item = list.removeAt(index)
             list.add(to, item)
-            it.copy(outbounds = list, dirty = true, testResults = emptyMap())
+            it.copy(outbounds = list, dirty = true, testResults = it.remap(list), testing = emptySet())
         } else it
     }
 

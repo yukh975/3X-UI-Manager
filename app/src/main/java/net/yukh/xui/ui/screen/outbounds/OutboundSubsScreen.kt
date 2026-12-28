@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -54,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.api.dto.OutboundSubscription
 import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
@@ -286,36 +286,36 @@ private fun SubscriptionEditorDialog(
                 modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                FormTextField(
                     value = draft.url,
                     onValueChange = { v -> onChange { it.copy(url = v) } },
-                    label = { Text(tr("Subscription URL")) },
-                    placeholder = { Text("https://…") },
+                    label = tr("Subscription URL"),
+                    hint = "https://…",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = draft.remark,
                     onValueChange = { v -> onChange { it.copy(remark = v) } },
-                    label = { Text(tr("Remark (optional)")) },
+                    label = tr("Remark (optional)"),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = draft.tagPrefix,
                     onValueChange = { v -> onChange { it.copy(tagPrefix = v) } },
-                    label = { Text(tr("Tag prefix")) },
-                    placeholder = { Text("hk-") },
+                    label = tr("Tag prefix"),
+                    hint = "hk-",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = (draft.updateInterval / 60).toString(),
                     onValueChange = { v ->
                         val minutes = v.filter { c -> c.isDigit() }.take(5).toIntOrNull() ?: 0
                         onChange { it.copy(updateInterval = (minutes * 60).coerceAtLeast(60)) }
                     },
-                    label = { Text(tr("Update interval, min")) },
+                    label = tr("Update interval, min"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),

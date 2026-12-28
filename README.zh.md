@@ -1,5 +1,7 @@
 # 3X-UI Manager
 
+[官网](https://3xui-manager.com/zh/) · [使用手册](https://3xui-manager.com/zh/docs/) · [版本记录](https://3xui-manager.com/zh/changelog/)
+
 通过 REST API 管理 [3x-ui](https://github.com/MHSanaei/3x-ui) 面板的原生移动客户端——随时随地查看仪表盘、入站、客户端（支持二维码分享）、节点和 Xray 配置。**多实例：连接多个面板，并在同一个应用内随时切换。**
 
 > **参与 3X-UI Manager 的 Google Play 封闭测试**
@@ -12,7 +14,7 @@
 >
 > 欢迎[在 GitHub 上反馈](https://github.com/yukh975/3X-UI-Manager/discussions/17)哪些功能好用、哪里不方便、遇到了哪些错误。即使是已经习惯的小问题，也值得告诉我们。请勿公开服务器地址、令牌或客户端信息。
 
-> ✅ **兼容至 3x-ui v3.10.0 的面板。** 应用使用面板稳定的 REST API，因此面板发布新版本**并不**需要新版应用——面板升级后无需等待应用更新（少数例外会在应用的发行说明中注明）。面板 **3.10.0** 就是例外之一：创建 Shadowsocks 入站和 MASQUE 支持需要应用 **v0.15.1** 或更高版本。
+> ✅ **兼容至 3x-ui v3.13.0 的面板。** 应用使用面板稳定的 REST API，因此面板发布新版本**并不**需要新版应用——面板升级后无需等待应用更新（少数例外会在应用的发行说明中注明）。面板 **3.13.0** 就是例外之一：创建 Shadowsocks 入站和 MASQUE 支持需要应用 **v0.15.1** 或更高版本。
 
 本分支（`main`）为 **Android** 应用（Kotlin + Jetpack Compose），直接在仓库根目录构建。
 
@@ -26,7 +28,11 @@
 
 ### Android
 
-当前 Android 版仅通过 Google Play 封闭测试提供。
+**[下载已签名的 APK 26.12.28.97](https://github.com/yukh975/3X-UI-Manager/releases/download/v26.12.28.97/3x-ui-manager-26.12.28.97.apk)**
+
+无需 Google Play 即可安装。如果已使用 GitHub 版，请直接覆盖安装以保留连接设置。可自愿参加 Google Play 测试。
+
+[F-Droid](https://f-droid.org/packages/net.yukh.xui) · F-Droid 目录将在完成独立构建和验证后更新。
 
 [加入群组](https://groups.google.com/g/3x-ui-manager-alpha) → [加入测试](https://play.google.com/apps/testing/net.yukh.manager3xui) → [从 Google Play 安装](https://play.google.com/store/apps/details?id=net.yukh.manager3xui)
 
@@ -39,9 +45,9 @@ Google Play 版由 Google 签名，应用 ID 与 GitHub、GitLab 或 F-Droid 上
 
 不确定能否登录，或已经看到两个图标？请暂时保留旧版。在 Google Play 中点按“打开”启动新版，添加并验证所有连接后再卸载旧版。今后通过 Google Play 更新即可。
 
-**iOS** — 通过 AltStore 或 Sideloadly 侧载[未签名的 IPA](https://github.com/yukh975/3X-UI-Manager/releases/latest)。
+**iOS** — 通过 AltStore 或 Sideloadly 侧载[未签名的 IPA](https://github.com/yukh975/3X-UI-Manager/releases/download/v26.12.7.87/3x-ui-manager-26.12.7.87.ipa)。
 
-需要面板运行 **3x-ui v3.3.0 或更高版本**（API 令牌认证）；已测试至 **v3.10.0**（参见顶部的兼容性说明）。
+需要面板运行 **3x-ui v3.3.0 或更高版本**（API 令牌认证）；已测试至 **v3.13.0**（参见顶部的兼容性说明）。
 
 ---
 
@@ -74,6 +80,9 @@ Google Play 版由 Google 签名，应用 ID 与 GitHub、GitLab 或 F-Droid 上
 
 ### 连接
 - **仅 API 令牌**（Bearer）——粘贴面板中的令牌。需要面板 **v3.3.0 或更高版本**。
+- 使用二维码登录时，可用相机扫描或打开二维码图片或 JSON 文件。填入表单前请核对面板地址，再点击连接。二维码包含有效的 API 令牌，使用后请删除文件。已保存的令牌无法查看、复制或再次生成二维码。可选择更换令牌或保留当前令牌。修改面板地址后必须重新输入令牌。
+- **Google Play**。打开「关于 → 检查更新」。有新版本时，选择「在 Google Play 中打开」。如果电视上没有商店和浏览器，将显示应用页面的二维码。默认每天在应用打开时检查一次，也可选择每小时、每周或手动检查。长按检查按钮或遥控器上的确定键可切换公共（Alpha 和正式版）和 INTERNAL 渠道。选择仅保存在此设备上。是否有权安装相应版本由 Google Play 决定。
+- **新版内容**在 INTERNAL 渠道显示当前已安装版本的说明。有新的公共版本时，应用会从 yukh.net 获取该版本的更新说明并保存以供离线阅读。**版本历史**包含随应用提供的所有版本，支持离线阅读。
 - **自签名 TLS** 开关，用于使用自签名证书的面板。
 - **订阅基础 URL** 字段（参见[订阅](#订阅)）。
 - 令牌加密存储（`EncryptedSharedPreferences`，AES-256，密钥存于 Android Keystore）。
@@ -134,7 +143,7 @@ Google Play 版由 Google 签名，应用 ID 与 GitHub、GitLab 或 F-Droid 上
 
 ## 认证
 
-应用**仅**使用 **API 令牌**（Bearer）认证，面向面板 **v3.4.x 及更高版本**（已测试至 **v3.10.0**）。没有登录名/密码模式。
+应用**仅**使用 **API 令牌**（Bearer）认证，面向面板 **v3.4.x 及更高版本**（已测试至 **v3.13.0**）。没有登录名/密码模式。
 
 > **面板 v3.3.x 用户：** 当前应用版本针对 **v3.4.x** 优化。使用 **v3.3.x** 面板的用户请使用最后一个兼容版本——**v0.3.23**。
 

@@ -1,16 +1,21 @@
 package net.yukh.xui.ui.screen.main
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.focusGroup
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import net.yukh.xui.ui.components.isTelevision
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AllInbox
 import androidx.compose.material.icons.outlined.AltRoute
@@ -22,6 +27,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Security
@@ -35,8 +41,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -45,10 +52,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -70,6 +80,7 @@ import net.yukh.xui.ui.screen.backup.BackupScreen
 import net.yukh.xui.ui.screen.clients.ClientEditorScreen
 import net.yukh.xui.ui.screen.clients.ClientsScreen
 import net.yukh.xui.ui.screen.clients.ClientsViewModel
+import net.yukh.xui.ui.screen.connect.TrustDialog
 import net.yukh.xui.ui.screen.connect.ConnectScreen
 import net.yukh.xui.ui.screen.connect.ConnectViewModel
 import net.yukh.xui.ui.screen.dashboard.DashboardScreen
@@ -98,7 +109,7 @@ import net.yukh.xui.update.UpdateViewModel
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    private val repo: PanelRepository,
+    internal val repo: PanelRepository,
 ) : ViewModel() {
     val profiles = repo.profiles
     val activeProfileId = repo.activeProfileId
@@ -126,8 +137,13 @@ fun MainScreen(
 ) {
     val innerNav = rememberNavController()
     val backEntry by innerNav.currentBackStackEntryAsState()
-    val currentRoute = backEntry?.destination?.route ?: MainTabs.Dashboard
+    val tv = isTelevision()
+    // TV tabs are peers. Back first returns to the tab strip, then to the dashboard.
+    var tvRoute by rememberSaveable { mutableStateOf(MainTabs.Dashboard) }
+    val tvPages = if (tv) rememberSaveableStateHolder() else null
+    val currentRoute = if (tv) tvRoute else backEntry?.destination?.route ?: MainTabs.Dashboard
     val currentTab = tabs.firstOrNull { it.route == currentRoute } ?: tabs.first()
+    val compactHeight = tv || LocalConfiguration.current.screenHeightDp < 480
     var menuOpen by remember { mutableStateOf(false) }
     // Overlay visibility uses rememberSaveable so it survives activity recreation
     // (e.g. backgrounding the app to copy a panel URL) — you return to the same
@@ -142,6 +158,7 @@ fun MainScreen(
     var showBackup by rememberSaveable { mutableStateOf(false) }
     var showPanelAdmin by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var logFilter by remember { mutableStateOf<Pair<String,String>?>(null) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showProfiles by rememberSaveable { mutableStateOf(false) }
     var showAddPanel by rememberSaveable { mutableStateOf(false) }
@@ -150,6 +167,11 @@ fun MainScreen(
     // Shared Connect VM for the "add panel" overlay; cleared when opening so the
     // form starts blank (vs. the default which pre-fills the active profile).
     val connectVm: ConnectViewModel = hiltViewModel()
+    val review by vm.repo.review.collectAsStateWithLifecycle()
+    val locked by vm.repo.locked.collectAsStateWithLifecycle()
+    if (!locked && !showAddPanel) review?.let { prompt ->
+        TrustDialog(prompt, { vm.repo.resolveTrust(prompt, true) }, { vm.repo.resolveTrust(prompt, false) })
+    }
 
     // The editor-bearing VMs are created here and shared with the tab screens, so
     // their full-screen editors can be rendered as overlays in THIS (activity)
@@ -169,158 +191,220 @@ fun MainScreen(
     val updateVm: UpdateViewModel = hiltViewModel()
     LaunchedEffect(Unit) { updateVm.checkOnStart() }
 
+    val covered = showGroups || showXrayConfig || showOutbounds || showRouting || showBalancers ||
+        showDns || showGeneral || showGeodata || showBackup || showPanelAdmin || showSettings ||
+        showAbout || showAddPanel || logFilter != null || inboundsState.editor != null ||
+        clientsState.editor != null || nodesState.editor != null || nodesState.mtlsOpen
+    // Exclude controls behind full-screen editors from D-pad navigation.
     Box(modifier = Modifier.fillMaxSize()) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(tr(currentTab.label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        // Show which panel is active (with multi-profile) so it's
-                        // always clear what you're connected to; tap ⇄ to switch.
-                        activeLabel?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showProfiles = true }) {
-                        Icon(Icons.Outlined.SwapHoriz, contentDescription = tr("Switch panel"))
-                    }
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = tr("Menu"))
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(tr("Outbounds")) },
-                            leadingIcon = { Icon(Icons.Outlined.SwapVert, contentDescription = null) },
-                            onClick = { menuOpen = false; showOutbounds = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Routing")) },
-                            leadingIcon = { Icon(Icons.Outlined.AltRoute, contentDescription = null) },
-                            onClick = { menuOpen = false; showRouting = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Balancers")) },
-                            leadingIcon = { Icon(Icons.Outlined.Balance, contentDescription = null) },
-                            onClick = { menuOpen = false; showBalancers = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("DNS")) },
-                            leadingIcon = { Icon(Icons.Outlined.Dns, contentDescription = null) },
-                            onClick = { menuOpen = false; showDns = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("General / Logs")) },
-                            leadingIcon = { Icon(Icons.Outlined.Article, contentDescription = null) },
-                            onClick = { menuOpen = false; showGeneral = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Geodata auto-update")) },
-                            leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
-                            onClick = { menuOpen = false; showGeodata = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Xray config")) },
-                            leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
-                            onClick = { menuOpen = false; showXrayConfig = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Backup / restore")) },
-                            leadingIcon = { Icon(Icons.Outlined.Backup, contentDescription = null) },
-                            onClick = { menuOpen = false; showBackup = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Panel admin")) },
-                            leadingIcon = { Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null) },
-                            onClick = { menuOpen = false; showPanelAdmin = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Node mTLS")) },
-                            leadingIcon = { Icon(Icons.Outlined.Security, contentDescription = null) },
-                            onClick = { menuOpen = false; nodesVm.openMtls() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Settings")) },
-                            leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                            onClick = { menuOpen = false; showSettings = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("About")) },
-                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                            onClick = { menuOpen = false; showAbout = true },
-                        )
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            // Icons only, with a single centred caption for the selected tab.
-            // A per-item label wrapped onto two lines (and pushed the row out of
-            // shape) on devices with an enlarged system font.
-            Surface(tonalElevation = 3.dp) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(vertical = 6.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                        tabs.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            IconButton(
-                                onClick = {
-                                    innerNav.navigate(tab.route) {
-                                        popUpTo(innerNav.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
+    if (!tv || !covered) {
+        val tabFocus = remember { tabs.map { FocusRequester() } }
+        var inHeader by remember { mutableStateOf(false) }
+        fun navigateTo(route: String) {
+            innerNav.navigate(route) {
+                popUpTo(innerNav.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        if (tv) LaunchedEffect(Unit) { tabFocus[tabs.indexOf(currentTab)].requestFocus() }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            if (tv) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .onFocusChanged { inHeader = it.hasFocus }
+                                        .focusGroup(),
+                                ) {
+                                    tabs.forEachIndexed { index, tab ->
+                                        FilterChip(
+                                            selected = currentRoute == tab.route,
+                                            onClick = { tvRoute = tab.route },
+                                            label = { Text(tr(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                                .focusRequester(tabFocus[index]),
+                                        )
                                     }
-                                },
-                            ) {
-                                Icon(
-                                    tab.icon,
-                                    contentDescription = tr(tab.label),
-                                    tint = if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                }
+                            } else {
+                                Text(tr(currentTab.label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            // Show which panel is active (with multi-profile) so it's
+                            // always clear what you're connected to; tap ⇄ to switch.
+                            activeLabel?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
+                    },
+                    actions = {
+                        // The floating button can cover the enable switch in a scrolled client list.
+                        if (currentRoute == MainTabs.Clients || compactHeight) {
+                            when (currentRoute) {
+                                MainTabs.Inbounds -> IconButton(onClick = inboundsVm::openCreateEditor) {
+                                    Icon(Icons.Filled.Add, contentDescription = tr("Add inbound"))
+                                }
+                                MainTabs.Clients -> IconButton(onClick = clientsVm::openCreateEditor) {
+                                    Icon(Icons.Filled.Add, contentDescription = tr("Add client"))
+                                }
+                                MainTabs.Nodes -> IconButton(onClick = nodesVm::openCreateEditor) {
+                                    Icon(Icons.Filled.Add, contentDescription = tr("Add node"))
+                                }
+                            }
+                        }
+                        IconButton(onClick = { showProfiles = true }) {
+                            Icon(Icons.Outlined.SwapHoriz, contentDescription = tr("Switch panel"))
+                        }
+                        IconButton(onClick = { menuOpen = true }) {
+                            net.yukh.xui.ui.screen.settings.UpdateIcon(Icons.Outlined.MoreVert, tr("Menu"))
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(tr("Log viewer")) },
+                                leadingIcon = { Icon(Icons.Outlined.ListAlt, contentDescription = null) },
+                                onClick = { menuOpen = false; logFilter = "" to "" },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Outbounds")) },
+                                leadingIcon = { Icon(Icons.Outlined.SwapVert, contentDescription = null) },
+                                onClick = { menuOpen = false; showOutbounds = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Routing")) },
+                                leadingIcon = { Icon(Icons.Outlined.AltRoute, contentDescription = null) },
+                                onClick = { menuOpen = false; showRouting = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Balancers")) },
+                                leadingIcon = { Icon(Icons.Outlined.Balance, contentDescription = null) },
+                                onClick = { menuOpen = false; showBalancers = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("DNS")) },
+                                leadingIcon = { Icon(Icons.Outlined.Dns, contentDescription = null) },
+                                onClick = { menuOpen = false; showDns = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("General / Logs")) },
+                                leadingIcon = { Icon(Icons.Outlined.Article, contentDescription = null) },
+                                onClick = { menuOpen = false; showGeneral = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Geodata auto-update")) },
+                                leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
+                                onClick = { menuOpen = false; showGeodata = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Xray config")) },
+                                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                                onClick = { menuOpen = false; showXrayConfig = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Backup / restore")) },
+                                leadingIcon = { Icon(Icons.Outlined.Backup, contentDescription = null) },
+                                onClick = { menuOpen = false; showBackup = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Panel admin")) },
+                                leadingIcon = { Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null) },
+                                onClick = { menuOpen = false; showPanelAdmin = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Node mTLS")) },
+                                leadingIcon = { Icon(Icons.Outlined.Security, contentDescription = null) },
+                                onClick = { menuOpen = false; nodesVm.openMtls() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Settings")) },
+                                leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                                onClick = { menuOpen = false; showSettings = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("About")) },
+                                leadingIcon = { net.yukh.xui.ui.screen.settings.UpdateIcon(Icons.Outlined.Info) },
+                                onClick = { menuOpen = false; showAbout = true },
+                            )
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                // Measure translated labels at the actual system font size, including split-screen.
+                if (!tv) BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val labels = tabs.map { tr(it.label) }
+                    val measurer = rememberTextMeasurer()
+                    val style = MaterialTheme.typography.labelMedium
+                    val available = with(LocalDensity.current) { (maxWidth / tabs.size - 16.dp).roundToPx() }
+                    val showLabels = !compactHeight && labels.all { measurer.measure(it, style, maxLines = 1).size.width <= available }
+                    NavigationBar {
+                        tabs.forEachIndexed { index, tab ->
+                            NavigationBarItem(
+                                selected = currentRoute == tab.route,
+                                onClick = { navigateTo(tab.route) },
+                                icon = { Icon(tab.icon, contentDescription = if (showLabels) null else labels[index]) },
+                                label = if (showLabels) {
+                                    { Text(labels[index], style = style, maxLines = 1) }
+                                } else null,
+                            )
+                        }
                     }
-                    Text(
-                            tr(currentTab.label),
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                    )
+                }
+            },
+        ) { padding ->
+            val page: @Composable (String) -> Unit = { route ->
+                when (route) {
+                    MainTabs.Dashboard -> {
+                        val latestApp by updateVm.latestAvailable.collectAsStateWithLifecycle()
+                        DashboardScreen(
+                            appUpdateVersion = latestApp?.version?.let(ChangelogNotes::displayVersion),
+                            onAppUpdate = updateVm::reshow,
+                        )
+                    }
+                    MainTabs.Inbounds -> {
+                        InboundsScreen(
+                            vm = inboundsVm,
+                            onLogs = { logFilter = "Inbound" to it },
+                            showAddButton = !compactHeight,
+                        )
+                    }
+                    MainTabs.Clients -> {
+                        ClientsScreen(
+                            onLogs = { logFilter = "Email" to it },
+                            onOpenGroups = { showGroups = true },
+                            vm = clientsVm,
+                            compactHeight = compactHeight,
+                        )
+                    }
+                    MainTabs.Nodes -> NodesScreen(vm = nodesVm, showAddButton = !compactHeight)
+                    else -> Unit
                 }
             }
-        },
-    ) { padding ->
-        NavHost(
-            navController = innerNav,
-            startDestination = MainTabs.Dashboard,
-            modifier = Modifier.padding(padding),
-        ) {
-            composable(MainTabs.Dashboard) {
-                val latestApp by updateVm.latestAvailable.collectAsStateWithLifecycle()
-                DashboardScreen(
-                    appUpdateVersion = latestApp?.version?.let(ChangelogNotes::displayVersion),
-                    onAppUpdate = updateVm::reshow,
-                )
+            if (tvPages != null) {
+                Box(Modifier.padding(padding)) {
+                    tvPages.SaveableStateProvider(tvRoute) { page(tvRoute) }
+                }
+            } else {
+                NavHost(
+                    navController = innerNav,
+                    startDestination = MainTabs.Dashboard,
+                    modifier = Modifier.padding(padding),
+                ) {
+                    tabs.forEach { tab -> composable(tab.route) { page(tab.route) } }
+                }
             }
-            composable(MainTabs.Inbounds) { InboundsScreen(vm = inboundsVm) }
-            composable(MainTabs.Clients) { ClientsScreen(onOpenGroups = { showGroups = true }, vm = clientsVm) }
-            composable(MainTabs.Nodes) { NodesScreen(vm = nodesVm) }
+        }
+
+        if (tv) BackHandler(enabled = (!inHeader || tvRoute != MainTabs.Dashboard) && !menuOpen && !showProfiles) {
+            if (inHeader) tvRoute = MainTabs.Dashboard
+            tabFocus[tabs.indexOfFirst { it.route == tvRoute }].requestFocus()
         }
     }
 
@@ -458,6 +542,10 @@ fun MainScreen(
         AboutScreen(onClose = { showAbout = false })
     }
 
+    logFilter?.let { filter ->
+        BackHandler { logFilter = null }
+        net.yukh.xui.ui.screen.logs.LogScreen(vm.repo, filter) { logFilter = null }
+    }
     UpdateDialogHost(updateVm)
 
     if (showProfiles) {
@@ -467,7 +555,11 @@ fun MainScreen(
             onSwitch = vm::switchProfile,
             onAdd = { showProfiles = false; connectVm.clearForm(); showAddPanel = true },
             onEdit = { showProfiles = false; connectVm.startEdit(it); showAddPanel = true },
-            onDelete = vm::deleteProfile,
+            onDelete = { id ->
+                vm.deleteProfile(id)
+                // The activity keeps the connection editor alive across sign-out.
+                if (vm.profiles.value.isEmpty()) connectVm.clearForm()
+            },
             onDismiss = { showProfiles = false },
         )
     }

@@ -45,6 +45,7 @@ data class GroupsUiState(
     val refreshing: Boolean = false,
     /** The panel answers 404 for the group list — too old for client groups. */
     val unsupported: Boolean = false,
+    val paged: Boolean = false,
     val groups: List<ClientGroup> = emptyList(),
     val busy: Boolean = false,
     val notice: GroupsNotice? = null,
@@ -62,7 +63,7 @@ data class GroupsUiState(
  */
 @HiltViewModel
 class GroupsViewModel @Inject constructor(
-    private val repo: PanelRepository,
+    internal val repo: PanelRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GroupsUiState())
@@ -74,12 +75,13 @@ class GroupsViewModel @Inject constructor(
             val r = repo.listClientGroups()
             r.onSuccess { list ->
                 // Members are best-effort: without them the cards still show counts and traffic.
-                val members = repo.listClients().getOrNull().orEmpty()
+                val paged = net.yukh.xui.data.repo.panelVersionAtLeast(repo.panelVersion(),3,13,0)
+                val members = if (paged) emptyMap() else repo.listClients().getOrNull().orEmpty()
                     .filter { it.group.isNotBlank() }
                     .groupBy { it.group.trim() }
                     .mapValues { (_, clients) -> clients.sortedBy { it.email.lowercase() } }
                 _state.update {
-                    it.copy(loading = false, refreshing = false, unsupported = false, groups = list, members = members)
+                    it.copy(loading = false, refreshing = false, unsupported = false, groups = list, members = members, paged = paged)
                 }
             }.onFailure { e ->
                 val unsupported = r.isUnsupportedByPanel()
@@ -122,11 +124,22 @@ class GroupsViewModel @Inject constructor(
 
     /** Deletes every client of [name] from the panel. The members come from a fresh
      *  client list, so a client added a moment ago is not left behind. */
+    private suspend fun groupRows(name: String, adding: Boolean): Result<List<Client>> {
+        if (!_state.value.paged) return repo.listClients()
+        val items = mutableListOf<Client>()
+        var page = 1
+        do {
+            val data = repo.groupPage(name,if (adding) "add" else "remove",page++).getOrElse { return Result.failure(it) }
+            items.addAll(data.items)
+        } while (data.items.isNotEmpty() && items.size < data.total)
+        return Result.success(items.distinctBy { it.email })
+    }
+
     fun deleteClients(name: String) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
-            val all = repo.listClients().getOrElse { e ->
+            val all = groupRows(name,false).getOrElse { e ->
                 _state.update { it.copy(busy = false, notice = GroupsNotice("Action failed", e.message.orEmpty())) }
                 return@launch
             }
@@ -157,7 +170,7 @@ class GroupsViewModel @Inject constructor(
     fun openPicker(group: String, adding: Boolean) {
         _state.update { it.copy(picker = GroupClientsPicker(group, adding)) }
         viewModelScope.launch {
-            repo.listClients()
+            groupRows(group,adding)
                 .onSuccess { all ->
                     val inGroup = { c: Client -> c.group.trim() == group }
                     val clients = (if (adding) all.filterNot(inGroup) else all.filter(inGroup))

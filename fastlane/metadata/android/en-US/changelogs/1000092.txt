@@ -1,0 +1,1 @@
+View routing decisions from the Xray panel log, filter by destination or rule, and review blocked destinations. Verify self-signed certificates by SHA-256 fingerprint, confirm HTTP connections and configure trusted user CAs per panel. Existing profiles and tokens are kept. Updated Android libraries and background scheduling.

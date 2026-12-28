@@ -2,7 +2,7 @@ package net.yukh.xui.update
 
 import android.app.Application
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import javax.inject.Inject
@@ -50,7 +49,7 @@ class UpdateViewModel @Inject constructor(
     private val _latestAvailable = MutableStateFlow<AppRelease?>(null)
     val latestAvailable: StateFlow<AppRelease?> = _latestAvailable.asStateFlow()
 
-    private val http = OkHttpClient()
+    private val http = updateHttpClient()
 
     private fun currentVersion(): String =
         runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }
@@ -139,7 +138,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun openPage(release: AppRelease) {
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl))
+        val i = Intent(Intent.ACTION_VIEW, release.pageUrl.toUri())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { app.startActivity(i) }
         _state.value = UpdateState.Idle

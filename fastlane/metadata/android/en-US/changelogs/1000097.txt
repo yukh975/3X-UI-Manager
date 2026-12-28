@@ -1,0 +1,1 @@
+Scan a QR code or open an image or JSON file to connect. Saved API tokens stay masked and can be replaced. Read version history offline.

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.yukh.xui.data.api.dto.Client
+import net.yukh.xui.data.api.dto.clonePolicy
 import net.yukh.xui.data.api.dto.ClientHwid
 import net.yukh.xui.data.api.dto.ClientUsageHistory
 import net.yukh.xui.data.api.dto.WireGuardDevicePatch
@@ -35,6 +36,12 @@ private const val POLL_INTERVAL_MS = 5_000L
 
 data class ClientsUiState(
     val items: List<Client> = emptyList(),
+    val paged: Boolean = false,
+    val page: Int = 1,
+    val totalRows: Int = 0,
+    val groupNames: List<String> = emptyList(),
+    val onlineKnown: Boolean = true,
+    val detail: Client? = null,
     val online: Set<String> = emptySet(),
     val speedByClient: Map<String, Pair<Long, Long>> = emptyMap(),
     val searchQuery: String = "",
@@ -93,7 +100,7 @@ data class ClientsUiState(
     /** Distinct non-empty client groups in use, sorted — for the editor picker
      *  and the filter sheet. */
     val allGroups: List<String>
-        get() = items.map { it.group.trim() }
+        get() = (groupNames + items.map { it.group.trim() })
             .filter { it.isNotEmpty() }
             .distinct()
             .sortedBy { it.lowercase() }
@@ -103,6 +110,7 @@ data class ClientsUiState(
      *  status/group [filters]. */
     val visibleItems: List<Client>
         get() {
+            if (paged) return items
             val q = searchQuery.trim()
             val now = System.currentTimeMillis()
             return items.filter { c ->
@@ -158,6 +166,7 @@ private fun mtprotoSecretDomain(secret: String): String {
 data class ClientEditorState(
     val isNew: Boolean,
     val source: Client? = null,
+    val clonePolicy: ClientModel? = null,
     val email: String = "",
     val enable: Boolean = true,
     val limitIp: String = "0",
@@ -211,7 +220,7 @@ data class ClientEditorState(
     /** The client renews weekly (panel v3.9.0, set in the web panel). The panel refuses
      *  it next to a reset period or a renewal day, so setting either turns it off. */
     val weeklyRenewal: Boolean
-        get() = (source?.resetWeekday ?: 0) > 0
+        get() = (source?.resetWeekday ?: clonePolicy?.resetWeekday ?: 0) > 0
 
     /** A selected inbound is MTProto — show the secret / ad-tag fields. */
     val isMtproto: Boolean
@@ -239,7 +248,7 @@ data class ClientEditorState(
 internal fun ClientEditorState.toClientModel(newSubId: String = ""): ClientModel {
     val e = this
     val gbBytes = (e.totalGb.toDoubleOrNull() ?: 0.0).let { (it * BYTES_PER_GB).toLong() }
-    val base = e.source?.toModel() ?: ClientModel()
+    val base = e.source?.toModel() ?: e.clonePolicy ?: ClientModel()
     val reset = e.reset.toIntOrNull() ?: 0
     val resetDay = (e.resetDay.toIntOrNull() ?: 0).coerceIn(0, 31)
     return base.copy(
@@ -285,7 +294,7 @@ internal fun ClientEditorState.toClientModel(newSubId: String = ""): ClientModel
 
 @HiltViewModel
 class ClientsViewModel @Inject constructor(
-    private val repo: PanelRepository,
+    internal val repo: PanelRepository,
     private val settings: AppSettingsStore,
 ) : ViewModel() {
 
@@ -301,9 +310,10 @@ class ClientsViewModel @Inject constructor(
     init {
         // Reload when the user switches to another panel.
         viewModelScope.launch {
-            repo.activeProfileId.drop(1).collect {
+            repo.connectionEpoch.drop(1).collect {
                 closeShareSheet()
                 closeHwids()
+                _state.value = ClientsUiState(sort = _state.value.sort)
                 load(force = true)
             }
         }
@@ -326,9 +336,15 @@ class ClientsViewModel @Inject constructor(
         pollJob = null
     }
 
+    private var fetch: Job? = null
+    fun go(page: Int) {
+        _state.update { it.copy(page = page.coerceAtLeast(1)) }
+        load(force = true)
+    }
     fun load(force: Boolean = false) {
         val current = _state.value
-        if (current.refreshing) return
+        if (current.refreshing && !force) return
+        fetch?.cancel()
         // A forced reload (e.g. panel switch) resets the speed baseline so the first
         // sample after the switch isn't a bogus delta against the previous panel.
         if (force) {
@@ -343,13 +359,20 @@ class ClientsViewModel @Inject constructor(
                 error = if (force) null else it.error,
             )
         }
-        viewModelScope.launch {
-            val clients = repo.listClients()
+        fetch = viewModelScope.launch {
+            val profile = repo.activeProfileId.value
+            val paged = panelVersionAtLeast(repo.panelVersion(),3,13,0)
+            val page = if (paged) repo.clientPage(current.page, current.searchQuery.trim(),
+                current.filters.statuses.joinToString(",") { if (it == ClientStatus.DISABLED) "deactive" else it.name.lowercase() },
+                current.filters.groups.joinToString(","),current.sort.key) else null
+            val clients = page?.map { it.items } ?: repo.listClients()
             val onlines = repo.listOnlines()
             val panel380 = repo.isPanel380()
 
+            if (!isActive || profile != repo.activeProfileId.value) return@launch
             clients
                 .onSuccess { list ->
+                    if (list.isEmpty() && paged && current.page > 1) { go(current.page - 1); return@launch }
                     val now = System.currentTimeMillis()
                     val dt = (now - prevTime) / 1000.0
                     val speeds = if (prevTime > 0 && dt > 0.5) {
@@ -366,7 +389,10 @@ class ClientsViewModel @Inject constructor(
                     prevTime = now
                     _state.update {
                         it.copy(
-                            items = it.sort.sorted(list),
+                            items = if (paged) list else it.sort.sorted(list),
+                            paged = paged, totalRows = page?.getOrNull()?.filtered ?: list.size,
+                            groupNames = page?.getOrNull()?.groups.orEmpty(),
+                            onlineKnown = onlines.isSuccess,
                             speedByClient = speeds,
                             online = onlines.getOrNull()?.toSet().orEmpty(),
                             panel380 = panel380,
@@ -384,11 +410,25 @@ class ClientsViewModel @Inject constructor(
         }
     }
 
+    private var detailJob: Job? = null
     fun openShareSheet(email: String) {
-        val client = _state.value.items.firstOrNull { it.email == email }
+        detailJob?.cancel()
+        val row = _state.value.items.firstOrNull { it.email == email }
+        if (!_state.value.paged && row != null) { displaySheet(email,row); return }
+        val profile = repo.activeProfileId.value
+        detailJob = viewModelScope.launch {
+            val result = repo.clientDetail(email)
+            if (!isActive || profile != repo.activeProfileId.value) return@launch
+            result.onSuccess { d ->
+                if (d.client.email == email) displaySheet(email,d.client.copy(inboundIds = d.inboundIds,traffic = row?.traffic ?: d.client.traffic))
+            }.onFailure { e -> _state.update { it.copy(transientMessage = e.message) } }
+        }
+    }
+
+    private fun displaySheet(email: String, client: Client) {
         _state.update {
             it.copy(
-                selectedClientEmail = email,
+                selectedClientEmail = email, detail = client,
                 panel3120 = false,
                 historyOpen = false,
                 history = null,
@@ -411,8 +451,12 @@ class ClientsViewModel @Inject constructor(
                 happLinkError = null,
             )
         }
+        val selectedProfile = repo.activeProfileId.value
+        fun stillSelected() = _state.value.selectedClientEmail == email && repo.activeProfileId.value == selectedProfile
         viewModelScope.launch {
-            repo.getClientLinks(email)
+            val linksResult = repo.getClientLinks(email)
+            if (!stillSelected()) return@launch
+            linksResult
                 .onSuccess { links ->
                     _state.update { it.copy(selectedLinks = links, linksLoading = false) }
                 }
@@ -428,8 +472,8 @@ class ClientsViewModel @Inject constructor(
                     state.copy(panel3120 = true)
                 } else state
             }
-            if (client == null || client.inboundIds.isEmpty() || repo.activeProfileId.value != profile) return@launch
-            val supported = repo.listInbounds().getOrNull().orEmpty().any {
+            if (client.inboundIds.isEmpty() || repo.activeProfileId.value != profile) return@launch
+            val supported = repo.compactInbounds().getOrNull().orEmpty().any {
                 it.protocol == "wireguard" && it.id in client.inboundIds
             }
             _state.update { state ->
@@ -441,14 +485,14 @@ class ClientsViewModel @Inject constructor(
         // Subscription URL needs panel settings (token-readable on v3.3.0) —
         // fetch in parallel and degrade silently if unavailable (old panels).
         viewModelScope.launch {
-            val subUrl = client?.let { repo.getSubscriptionUrl(it) }
-            val jsonSubUrl = client?.let { repo.getJsonSubscriptionUrl(it) }
-            _state.update { it.copy(selectedSubUrl = subUrl, selectedJsonSubUrl = jsonSubUrl, subUrlChecked = true) }
+            val subUrl = repo.getSubscriptionUrl(client)
+            val jsonSubUrl = repo.getJsonSubscriptionUrl(client)
+            if (stillSelected()) _state.update { it.copy(selectedSubUrl = subUrl, selectedJsonSubUrl = jsonSubUrl, subUrlChecked = true) }
         }
         // Customer's-eye live status (v3.6.0 sub server) — best-effort, silent on
         // failure so setups where the sub port isn't reachable just omit it.
         viewModelScope.launch {
-            val info = client?.let { repo.getSubscriptionInfo(it) }
+            val info = repo.getSubscriptionInfo(client)
             if (info != null && _state.value.selectedClientEmail == email) {
                 _state.update { it.copy(selectedSubInfo = info) }
             }
@@ -533,10 +577,11 @@ class ClientsViewModel @Inject constructor(
     }
 
     fun closeShareSheet() {
+        detailJob?.cancel()
         closeClientHistory()
         _state.update {
             it.copy(
-                selectedClientEmail = null,
+                selectedClientEmail = null, detail = null,
                 wireGuardAvailable = false,
                 wireGuardOpen = false,
                 wireGuardBusy = false,
@@ -561,7 +606,7 @@ class ClientsViewModel @Inject constructor(
      *  The panel keeps nothing, so every press returns a fresh link. */
     fun generateHappLink() {
         val email = _state.value.selectedClientEmail ?: return
-        val client = _state.value.items.firstOrNull { it.email == email } ?: return
+        val client = _state.value.detail?.takeIf { it.email == email } ?: return
         if (_state.value.happLinkLoading) return
         _state.update { it.copy(happLinkLoading = true, happLinkError = null) }
         viewModelScope.launch {
@@ -623,7 +668,24 @@ class ClientsViewModel @Inject constructor(
     }
 
     fun openEditEditor(email: String) {
-        val client = _state.value.items.firstOrNull { it.email == email } ?: return
+        val client = _state.value.detail?.takeIf { it.email == email } ?: return
+        showEditor(client, clone = false)
+    }
+
+    fun cloneClient(email: String) {
+        val profile = repo.activeProfileId.value
+        viewModelScope.launch {
+            val result = repo.clientDetail(email)
+            if (repo.activeProfileId.value != profile || _state.value.selectedClientEmail != email) return@launch
+            result.onSuccess { detail ->
+                if (detail.client.email == email) showEditor(detail.client.copy(inboundIds = detail.inboundIds), clone = true)
+            }.onFailure { error ->
+                _state.update { it.copy(linksError = error.message) }
+            }
+        }
+    }
+
+    private fun showEditor(client: Client, clone: Boolean) {
         val gb = if (client.totalGB > 0) {
             (client.totalGB / BYTES_PER_GB).let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else "%.2f".format(v) }
         } else "0"
@@ -631,9 +693,10 @@ class ClientsViewModel @Inject constructor(
             it.copy(
                 selectedClientEmail = null, // close share sheet if open
                 editor = ClientEditorState(
-                    isNew = false,
-                    source = client,
-                    email = client.email,
+                    isNew = clone,
+                    source = if (clone) null else client,
+                    clonePolicy = if (clone) client.clonePolicy() else null,
+                    email = if (clone) "" else client.email,
                     enable = client.enable,
                     limitIp = client.limitIp.toString(),
                     resetDay = client.resetDay.toString(),
@@ -641,16 +704,16 @@ class ClientsViewModel @Inject constructor(
                     trafficReset = client.trafficReset.ifBlank { "never" },
                     trafficResetDay = client.trafficResetDay.coerceAtLeast(1).toString(),
                     limitHwid = client.limitHwid.toString(),
-                    forwardedPorts = client.forwardedPorts,
-                    totalGb = gb,
+                    forwardedPorts = if (clone) "" else client.forwardedPorts,
+                    totalGb = if (clone) client.totalGB.toBigDecimal().divide(BYTES_PER_GB.toLong().toBigDecimal()).toPlainString() else gb,
                     expiryTime = client.expiryTime,
                     reset = client.reset.toString(),
-                    tgId = if (client.tgId != 0L) client.tgId.toString() else "",
+                    tgId = if (!clone && client.tgId != 0L) client.tgId.toString() else "",
                     group = client.group,
                     comment = client.comment,
-                    secret = client.secret,
+                    secret = if (clone) "" else client.secret,
                     adTag = client.adTag,
-                    allowedIps = client.allowedIPs,
+                    allowedIps = if (clone) "" else client.allowedIPs,
                     keepAlive = client.keepAlive.ifEmpty { "0" },
                     selectedInboundIds = client.inboundIds.toSet(),
                     availableGroups = existingGroups(),
@@ -665,7 +728,7 @@ class ClientsViewModel @Inject constructor(
 
     private fun loadInboundsForEditor() {
         viewModelScope.launch {
-            val inbounds = repo.listInbounds().getOrNull().orEmpty()
+            val inbounds = repo.compactInbounds().getOrNull().orEmpty()
             _state.update { s ->
                 s.editor?.let { e ->
                     s.copy(editor = e.copy(availableInbounds = inbounds, inboundsLoading = false))
@@ -807,7 +870,7 @@ class ClientsViewModel @Inject constructor(
     }
 
     fun selectAllVisible() = _state.update {
-        it.copy(selectionMode = true, selectedEmails = it.visibleItems.map { c -> c.email }.toSet())
+        it.copy(selectionMode = true, selectedEmails = it.selectedEmails + it.visibleItems.map { c -> c.email }.toSet())
     }
 
     fun exitSelection() = _state.update { it.copy(selectionMode = false, selectedEmails = emptySet()) }

@@ -2,7 +2,7 @@
 
 🇬🇧 English · 🇷🇺 [Русский](3X-UI-MANAGER.ru.md) · 🇨🇳 [中文](3X-UI-MANAGER.zh.md)
 
-**App version: 26.11.30.83.** This manual is based on and current for that version.
+**Android 26.12.28.97** · [Website](https://3xui-manager.com/) · [User guide](https://3xui-manager.com/docs/) · [Version history](https://3xui-manager.com/changelog/)
 
 **Get the app:** [F-Droid](https://f-droid.org/packages/net.yukh.xui) ·
 [GitHub Releases](https://github.com/yukh975/3X-UI-Manager/releases) ·
@@ -19,6 +19,7 @@
 
 ## Contents
 
+- [Testing the new tools](#testing-the-new-tools)
 - [1. What this is and what you need](#1-what-this-is-and-what-you-need)
   - [1.1. What the app does](#11-what-the-app-does)
   - [1.2. Requirements](#12-requirements)
@@ -86,6 +87,36 @@
 
 ---
 
+## Testing the new tools
+
+### Log viewer
+
+Open the main menu and choose **Log viewer**. Select the panel, Xray access log, routing or AmneziaWG. Open **Access log** from a client or inbound to filter the latest records. Clear the search to display other connections. An empty result can also mean that Xray has no readable access log. Check the path in **General / Logs**.
+
+**Routing** shows Xray decisions recorded in the panel log. Each row shows the destination and any rule and outbound tags that Xray reported. The outbound may be unknown for the default route. Timestamps alone cannot identify the client.
+
+Enter a domain or IP. Under **Filters**, enter a rule tag or outbound tag to narrow the results. **Only blocked routes** uses the outbounds currently configured with the `blackhole` protocol. If the outbound list is unavailable, **Only tag “blocked”** matches that exact tag. Refresh manually after changing rules.
+
+Search covers the loaded panel log rows. If no routes appear, increase the row count and check whether Xray sends `info` or `debug` messages to the panel log. The app cannot read a separate diagnostic file. This tab works independently of `access.log` and leaves server settings unchanged.
+
+Choose 50–1,000 rows and a refresh interval under **Filters**. The default is manual. Automatic refresh pauses when the screen leaves the foreground. Masked export keeps only event types and timestamps where available. Full exports and copied rows can reveal client addresses and identifiers.
+
+The viewer reads logs from the selected panel. If a client uses another node, connect to that node’s panel. Check **Access log** under **General / Logs**. An empty path or `none` means no connection history is written to a file. After enabling logging, start a new connection and tap the refresh icon. Earlier events cannot be recovered.
+
+**Blocked** marks one connection routed to a blocking outbound. The same client can have both allowed and blocked connections.
+
+Tap **Blocked** above the access log to count attempts by destination within the loaded, filtered rows. Open **Block details** on an entry to review enabled rules that currently point to its outbound. These rules and any category inferred from the outbound tag are clues. They cannot establish why a past connection was blocked.
+
+On a node card, tap **Restart**, choose **Xray** or **Panel** and check the node name before confirming. A restart may briefly interrupt service.
+
+### Managing a 3.13.0 panel
+
+Open a saved inbound to clone it. Check the new port before saving. The copy starts disabled with no clients. For a move, register the remote node with a node-admin credential if needed, preview the move, then reserve and start it. Enable the destination manually after completion.
+
+**Detach clients** preserves accounts and counters. Select individual clients or freeze the current set, review the count and confirm. Deleting unbound clients is a separate, irreversible action. Treat group subscription links and WireGuard ZIP files as secrets.
+
+In **Panel admin → Subscriptions, hosts and alerts**, edit subscription hosts, configure balancer probes and set a traffic volume and time window. Enable the alert separately for each configured channel. In Outbounds, review affected rules and balancers before deleting, then save.
+
 ## 1. What this is and what you need
 
 ### 1.1. What the app does
@@ -111,7 +142,7 @@ interface gives you:
 | Item | Requirement |
 |---|---|
 | Android | 7.0 or newer (API 24) |
-| 3x-ui panel | **v3.3.0 or newer** — that is the version from which the panel accepts API-token auth. Some capabilities arrived later and are unavailable on an old panel. Tested up to **v3.11.0** |
+| 3x-ui panel | **v3.3.0 or newer** — that is the version from which the panel accepts API-token auth. Some capabilities arrived later and are unavailable on an old panel. Tested up to **v3.13.0** |
 | Access | the phone must be able to reach the panel's address (directly, over a VPN, or through a reverse proxy) |
 
 **Keeping the panel on its latest version is recommended** — that way every
@@ -120,6 +151,8 @@ to which version is listed in [section 17](#17-panel-version-compatibility). Whe
 the panel is older than a given feature needs, the app does not hide the section:
 it says inside it that your panel version doesn't support this yet and suggests
 updating.
+
+On **Android TV**, open 3X-UI Manager from the Apps row. Use Left and Right on the top row to choose Dashboard, Inbounds, Clients or Nodes. Press OK to open a tab. Press Down to reach its controls. The blue outline follows the remote. Press Back to leave an editor. On phones and tablets the tabs remain at the bottom.
 
 ### 1.3. What the app does not do
 
@@ -156,7 +189,7 @@ see the new version as an ordinary update.
 
 ### 2.2. How the builds differ
 
-The app is built in two variants, and the only difference is the update mechanism:
+Updates depend on how you installed the app.
 
 - the **standard build** (GitHub, Obtainium) can check for updates itself and
   offer to install them;
@@ -164,10 +197,11 @@ The app is built in two variants, and the only difference is the update mechanis
   F-Droid's rules forbid an app from downloading and installing its own APK. It
   doesn't even carry the corresponding system permission.
 
-Both builds are signed with the same key, so you can install one over the other
-without uninstalling and without losing data.
+The GitHub and F-Droid builds share a signing key. The **Google Play** build installs separately and updates through the store. Set up your connections separately in this build.
 
 ### 2.3. How updates arrive
+
+**Google Play.** Choose **About → Check for updates**. If an update is available, choose **Open in Google Play**. A TV without the store or a browser shows a QR code for the listing. By default checks run daily while the app is open. Choose hourly, weekly or manual checks instead if preferred. Hold the check button or OK on the remote to switch between public (Alpha and Production) and INTERNAL notices. The selection applies to this device only. Google Play determines which builds your account can install.
 
 The standard build checks for a newer version at startup and shows a dialog with
 the list of changes. The text follows the interface language: with Russian
@@ -217,13 +251,20 @@ are not used — a token is both safer and doesn't break when the password chang
 
 ### 3.2. The connection form
 
+**Connect by QR code** scans a code or opens a QR image or JSON file. Verify the panel address before filling in the form and tap **Connect**. The code contains a working API token. Delete the file after use. A saved token cannot be revealed, copied or displayed as a QR code. Choose **Change token** to enter a new one or **Keep current token** to cancel. Changing the panel address requires a fresh entry.
+
+The field name and help appear above the border. Tap inside the border to enter a value or open a list.
+
 | Field | What to enter |
 |---|---|
 | **Name** (optional) | a name for the panel, shown in the panel switcher instead of the address. Empty — the host is shown |
 | **Panel URL** | the address including scheme and port, e.g. `https://panel.example.com:2053`. If your administrator set a secret path (`webBasePath`), include it |
 | **API token** | the value copied from the panel. The "Show token" button lets you check that it pasted in full |
-| **Allow self-signed TLS** | turns off certificate verification. Enable it only if the panel uses a self-signed certificate — and only for your own panel |
+| **Trust a specific certificate** | for a self-signed panel, compare the displayed SHA-256 fingerprint with the certificate on the server over a trusted channel |
+| **Trust user-installed CAs** | also trust CAs installed by the user in Android for this profile |
 | **Subscription base URL** (optional) | rarely needed. The app reads the subscription address from the panel settings itself; set it here only when the public address differs — for example a panel behind a reverse proxy: `https://host:2096/sub/` |
+
+Use HTTPS. HTTP requires confirmation because the token travels in cleartext. Existing profiles retain their tokens and previous CA settings. The first time you use a saved HTTP panel or a panel that previously skipped TLS verification, confirm the connection in the app. For a pinned panel, confirm any replacement certificate after verifying its fingerprint. Background checks wait for approval.
 
 Once the connection succeeds the profile is saved, and the app reconnects on its
 own next time.
@@ -233,7 +274,7 @@ own next time.
 - **An "unexpected response" error** usually means the app received HTML rather
   than JSON. That happens when `webBasePath` is missing from the address, or a
   reverse proxy answers with its own page.
-- **A certificate error** — turn on "Allow self-signed TLS".
+- **A certificate error** — For a self-signed panel, choose **Trust a specific certificate** and verify the fingerprint independently.
 - **401, or "your API token is no longer valid"** — the token was deleted or
   disabled in the panel; create a new one.
 - **Nothing answers** — check that the panel's address is reachable from the
@@ -251,7 +292,7 @@ where you can:
 - **switch** to another panel — every screen reloads against it;
 - **add a panel** — an empty connection form opens;
 - **edit** a saved panel — the panel's "Edit" button opens the "Edit panel"
-  screen with the same fields as when connecting, the token already filled in;
+  screen with the same fields as when connecting, the saved token masked;
 - **sign out** of one panel — the app forgets its address and token.
 
 When you edit a panel, the name and the subscription base URL are saved at once.
@@ -447,6 +488,10 @@ traffic limit is set on the inbound itself.
 ## 8. Clients
 
 ### 8.1. List, search and filters
+
+On narrow screens the filters, sort button and menu sit below the search field. The **+** button is always at the top of Clients. Inbounds and Nodes also move it to the top in short windows.
+
+Dates follow the language selected in the app. For example, an English release date reads **Dec 27, 2026**. Changing the language does not change the time zone or the original server logs.
 
 The list shows, for each client: an online dot, email/name, ↑/↓ traffic against
 the quota, live rate, expiry and when they were last seen.
@@ -996,8 +1041,7 @@ A separate item in the **⋮** menu. It holds:
 - in the F-Droid build, a note that updates come through the catalog. In the
   standard build the update check has moved to Settings, see
   [2.3](#23-how-updates-arrive);
-- the **changelog** — the full list of versions and what changed in each. It works
-  offline: the changelog is bundled into the app, nothing is fetched for it;
+- **What's new** shows the installed version in Internal. For a newer Alpha or Production version, it loads the exact release notes from yukh.net and saves them for offline reading. **Version history** includes all bundled releases and works offline.
 - a link to the **project on GitHub**;
 - the **Our projects** block — the 3x-ui manual, Currency Converter, netadm.pro, and TermiPort, an SSH terminal for Android and iOS.
 
@@ -1033,8 +1077,7 @@ that, entry to the app can be locked with a passcode and biometrics.
 | Install packages | standard build only — to install an update; the F-Droid build doesn't have it |
 
 **Worth remembering.** A 3x-ui API token with the `admin` scope is full
-administrator access. The "Allow self-signed TLS" mode turns off certificate
-verification and is appropriate only for your own panel. An encrypted Happ link
+administrator access. Verify any changed fingerprint before trusting a new certificate. An encrypted Happ link
 hides the subscription URL only from casual eyes: whoever has it can recover the
 URL.
 
@@ -1045,7 +1088,7 @@ URL.
 **The minimum panel is 3.3.0**: that is where the panel starts accepting the
 API-token auth the whole app is built on. It will work against that version, but
 some capabilities arrived in later panel releases. The app is tested with panels
-**up to and including 3.11.0**.
+**up to and including 3.13.0**.
 
 | Capability | Panel needed |
 |---|---|
@@ -1062,6 +1105,7 @@ some capabilities arrived in later panel releases. The app is tested with panels
 | "Max pending handshakes per IP" for MTProto (needs mtg-multi 1.16.0) | 3.10.2 |
 | Keepalive range for AmneziaWG clients, the "Node administrator" token scope | 3.11.0 |
 | Keep client counters during scheduled inbound resets | 3.12.0 |
+| Clone an inbound and move it to a remote node | 3.13.0 |
 
 Panel 3.9.0 added no new features to the app — everything that works with 3.8.0
 works with it.
@@ -1082,8 +1126,7 @@ isn't JSON. Most often the panel address is missing its secret path
 (`webBasePath`), or a reverse proxy intercepts the request. Check the whole
 address by copying it from the browser.
 
-**A certificate error.** Turn on "Allow self-signed TLS" in the connection
-settings — but only for your own panel.
+**A certificate error.** Check the address and the certificate validity period. For a private CA, enable **Trust user-installed CAs** only if you trust the user CA store.
 
 **"Your API token is no longer valid".** The token was deleted or disabled in the
 panel. Create a new one and connect again; the saved profile fills in the rest.

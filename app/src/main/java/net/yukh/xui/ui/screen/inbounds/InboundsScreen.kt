@@ -1,5 +1,10 @@
 package net.yukh.xui.ui.screen.inbounds
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.core.content.edit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,9 +48,23 @@ import net.yukh.xui.ui.format.formatSpeed
 
 @Composable
 fun InboundsScreen(
+    onLogs: (String) -> Unit = {},
     vm: InboundsViewModel = hiltViewModel(),
+    showAddButton: Boolean = true,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("inbounds", 0)
+    val sort = remember { androidx.compose.runtime.mutableStateOf(prefs.getString("order", "ID") ?: "ID") }
+    val options = listOf("ID", "Remark", "Port", "Protocol", "Subscription order")
+    val ordered = remember(state.items, sort.value) {
+        when (sort.value) {
+            "Remark" -> state.items.sortedBy { it.remark.lowercase() }
+            "Port" -> state.items.sortedBy { it.port }
+            "Protocol" -> state.items.sortedBy { it.protocol }
+            "Subscription order" -> state.items.sortedBy { it.subSortIndex }
+            else -> state.items
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) { vm.load() }
@@ -99,14 +116,21 @@ fun InboundsScreen(
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 16.dp,
-                    vertical = 12.dp,
+                    start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (showAddButton) 88.dp else 12.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(state.items, key = { it.id }) { inbound ->
+                item {
+                    val labels = options.map { tr(it) }
+                    net.yukh.xui.ui.components.LabeledDropdown(tr("Sort"), tr(sort.value), labels) {
+                        sort.value = options[labels.indexOf(it)]
+                        prefs.edit { putString("order", sort.value) }
+                    }
+                }
+                items(ordered, key = { it.id }) { inbound ->
                     InboundRow(
                         inbound = inbound,
+                        onLogs = { onLogs(inbound.tag) },
                         speed = state.speedByInbound[inbound.id],
                         toggling = inbound.id in state.toggleInFlight,
                         onToggle = { vm.toggle(inbound.id, !inbound.enable) },
@@ -116,13 +140,15 @@ fun InboundsScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = vm::openCreateEditor,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = tr("Add inbound"))
+        if (showAddButton) {
+            FloatingActionButton(
+                onClick = vm::openCreateEditor,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = tr("Add inbound"))
+            }
         }
 
         SnackbarHost(
@@ -135,14 +161,17 @@ fun InboundsScreen(
     // (activity window) so its insets/keyboard handling work correctly.
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InboundRow(
     inbound: InboundSlim,
+    onLogs: () -> Unit,
     speed: Pair<Long, Long>?,
     toggling: Boolean,
     onToggle: () -> Unit,
     onClick: () -> Unit,
 ) {
+    val inboundName = inbound.remark.ifBlank { "inbound #${inbound.id}" }
     val totalUsed = inbound.up + inbound.down
     val quotaProgress = if (inbound.total > 0) {
         (totalUsed.toFloat() / inbound.total.toFloat()).coerceIn(0f, 1f)
@@ -158,10 +187,11 @@ private fun InboundRow(
         ),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.material3.TextButton(onClick = onLogs) { Text(tr("Access log")) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = inbound.remark.ifBlank { "inbound #${inbound.id}" },
+                        text = inboundName,
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
@@ -179,11 +209,15 @@ private fun InboundRow(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Switch(checked = inbound.enable, onCheckedChange = { onToggle() })
+                    Switch(
+                        checked = inbound.enable,
+                        onCheckedChange = { onToggle() },
+                        modifier = Modifier.semantics { contentDescription = inboundName },
+                    )
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -219,23 +253,22 @@ private fun InboundRow(
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "${tr("Expires")}: ${inbound.expiryTime.formatExpiry(LocalAppLanguage.current)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = {
-                        Text("${inbound.clientStats.size} ${tr("clients")}")
-                    },
-                    colors = AssistChipDefaults.assistChipColors(),
+                Text(
+                    "${inbound.clientStats.size} ${tr("clients")}",
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

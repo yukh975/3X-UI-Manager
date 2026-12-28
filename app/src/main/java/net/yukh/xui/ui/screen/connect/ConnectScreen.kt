@@ -1,10 +1,21 @@
 package net.yukh.xui.ui.screen.connect
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.TextButton
+import net.yukh.xui.ui.qr.PanelQrImport
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import net.yukh.xui.ui.components.isTelevision
+import net.yukh.xui.BuildConfig
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +33,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -34,12 +44,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.prefs.ConnectionProfile
 import net.yukh.xui.i18n.tr
 
@@ -53,7 +66,15 @@ fun ConnectScreen(
     vm: ConnectViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val locked by vm.locked.collectAsStateWithLifecycle()
+    if (!locked) state.request?.let { prompt ->
+        TrustDialog(prompt, { vm.submit(onConnected, prompt) }, vm::dismissRequest)
+    }
     val editing = state.editingId != null
+    val tv = isTelevision()
+    val first = remember { FocusRequester() }
+    val hasDemo = BuildConfig.GOOGLE_PLAY && !editing && !addMode
+    if (tv) LaunchedEffect(Unit) { first.requestFocus() }
     var tokenVisible by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -79,7 +100,7 @@ fun ConnectScreen(
                     // the first sign-in (initial Connect screen only, not add-panel).
                     if (onSettings != null) {
                         IconButton(onClick = onSettings) {
-                            Icon(Icons.Outlined.Settings, contentDescription = tr("Settings"))
+                            net.yukh.xui.ui.screen.settings.UpdateIcon(Icons.Outlined.Settings, tr("Settings"))
                         }
                     }
                 },
@@ -90,8 +111,10 @@ fun ConnectScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                .verticalScroll(rememberScrollState()),
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
@@ -100,75 +123,112 @@ fun ConnectScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            OutlinedTextField(
+            if (BuildConfig.GOOGLE_PLAY) {
+                if (!editing && !addMode) {
+                    OutlinedButton(
+                        onClick = { vm.openDemo(onConnected) },
+                        enabled = !state.submitting,
+                        modifier = Modifier.fillMaxWidth().focusRequester(first),
+                    ) { Text(tr("Explore demo (read only)")) }
+                }
+                Text(tr("Use HTTPS with a trusted certificate."), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (!locked && !state.submitting && !state.keepToken && state.request == null) {
+                PanelQrImport { qr ->
+                    tokenVisible = false
+                    vm.importQr(qr)
+                }
+            }
+            FormTextField(
                 value = state.url,
                 onValueChange = vm::setUrl,
-                label = { Text(tr("Panel URL")) },
-                placeholder = { Text("https://panel.example.com:2053/") },
+                label = tr("Panel URL"),
+                hideHintOnFocus = true,
+                hint = "https://panel.example.com:2053/",
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(if (hasDemo) Modifier else Modifier.focusRequester(first)),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 supportingText = { Text(tr("Include the webBasePath if your admin set one")) },
             )
 
-            OutlinedTextField(
+            FormTextField(
                 value = state.name,
                 onValueChange = vm::setName,
-                label = { Text(tr("Name (optional)")) },
-                placeholder = { Text(ConnectionProfile.hostLabel(ConnectionProfile.normalizeUrl(state.url))) },
+                label = tr("Name (optional)"),
+                hideHintOnFocus = true,
+                hint = ConnectionProfile.hostLabel(ConnectionProfile.normalizeUrl(state.url)),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 supportingText = { Text(tr("Shown in the panel switcher instead of the host.")) },
             )
 
-            OutlinedTextField(
-                value = state.token,
-                onValueChange = vm::setToken,
-                label = { Text(tr("API token")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                supportingText = {
-                    Text(
-                        tr(
-                            "Where to get it: open the panel in a browser, go to " +
-                                "Settings → Security → API Token, add a token, then copy " +
-                                "it here. (3x-ui tokens are full admin — keep it private.)",
-                        ),
-                    )
-                },
-                trailingIcon = {
-                    IconButton(onClick = { tokenVisible = !tokenVisible }) {
-                        Icon(
-                            imageVector = if (tokenVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (tokenVisible) tr("Hide token") else tr("Show token"),
-                        )
+            if (state.keepToken) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tr("API token"), style = MaterialTheme.typography.labelLarge)
+                    OutlinedCard(Modifier.fillMaxWidth()) {
+                        Text("••••••••", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { tokenVisible = false; vm.replaceToken(true) },
+                            enabled = !state.submitting) { Text(tr("Change token")) }
                     }
-                },
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(tr("Allow self-signed TLS"), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        tr("Disable certificate verification — only enable for your own panel."),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-                Switch(checked = state.allowInsecureTls, onCheckedChange = vm::setAllowInsecureTls)
+            } else {
+                FormTextField(
+                    value = state.token,
+                    onValueChange = vm::setToken,
+                    label = tr("API token"),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    supportingText = {
+                        Text(
+                            tr(
+                                "Where to get it: open the panel in a browser, go to " +
+                                    "Settings → Security → API Token, add a token, then copy " +
+                                    "it here. (3x-ui tokens are full admin — keep it private.)",
+                            ),
+                        )
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { tokenVisible = !tokenVisible }) {
+                            Icon(
+                                imageVector = if (tokenVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (tokenVisible) tr("Hide token") else tr("Show token"),
+                            )
+                        }
+                    },
+                )
+
+                if (state.sameDestination) {
+                    TextButton(onClick = { tokenVisible = false; vm.replaceToken(false) },
+                        enabled = !state.submitting) { Text(tr("Keep current token")) }
+                } else if (state.savedUrl != null) {
+                    Text(tr("Enter a token for the new panel address."))
+                }
             }
 
-            OutlinedTextField(
+            if (BuildConfig.GOOGLE_PLAY) {
+                TrustSwitch("Trust user-installed CAs", "Also trust Android user certificates for this panel only.",
+                    state.trustUserCa, vm::setTrustUserCa)
+            } else if (ConnectionProfile.normalizeUrl(state.url).startsWith("http://", ignoreCase = true)) {
+                Text(tr("HTTP sends the admin token without encryption."), color = MaterialTheme.colorScheme.error)
+            } else {
+                TrustSwitch("Trust a specific certificate", "Verify the SHA-256 fingerprint for a self-signed panel.",
+                    state.allowInsecureTls, vm::setAllowInsecureTls)
+                if (state.allowInsecureTls) {
+                    state.pin?.let { Text("SHA-256\n$it", style = MaterialTheme.typography.bodySmall) }
+                } else {
+                    TrustSwitch("Trust user-installed CAs", "Also trust Android user certificates for this panel only.",
+                        state.trustUserCa, vm::setTrustUserCa)
+                }
+            }
+
+            FormTextField(
                 value = state.subBaseUrl,
                 onValueChange = vm::setSubBaseUrl,
-                label = { Text(tr("Subscription base URL (optional)")) },
-                placeholder = { Text("https://panel.example.com:2096/sub/") },
+                label = tr("Subscription base URL (optional)"),
+                hideHintOnFocus = true,
+                hint = "https://panel.example.com:2096/sub/",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -210,5 +270,21 @@ fun ConnectScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun TrustSwitch(label: String, note: String, checked: Boolean, toggle: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr(label), style = MaterialTheme.typography.bodyLarge)
+            Text(tr(note), style = MaterialTheme.typography.bodySmall)
+        }
+        val description = tr(label)
+        Switch(
+            checked = checked,
+            onCheckedChange = toggle,
+            modifier = Modifier.semantics { contentDescription = description },
+        )
     }
 }

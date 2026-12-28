@@ -1,5 +1,7 @@
 # 3X-UI Manager
 
+[Website](https://3xui-manager.com/) · [User guide](https://3xui-manager.com/docs/) · [Version history](https://3xui-manager.com/changelog/)
+
 Native mobile clients for managing [3x-ui](https://github.com/MHSanaei/3x-ui) panels over the REST API — dashboard, inbounds, clients (with QR sharing), nodes, and the Xray config, on the go. **Multi-instance: connect to several panels and switch between them from one app.**
 
 > **Test 3X-UI Manager on Google Play**
@@ -12,7 +14,7 @@ Native mobile clients for managing [3x-ui](https://github.com/MHSanaei/3x-ui) pa
 >
 > [Tell us on GitHub](https://github.com/yukh975/3X-UI-Manager/discussions/17) what works well, what slows you down and which bugs you’ve noticed. Even small annoyances you’ve grown used to matter. Keep server addresses, tokens and client details private.
 
-> ✅ **Compatible with 3x-ui panels up to v3.10.0.** The app speaks the panel's stable REST API, so a new panel release does **not** require a new app version — no need to wait for an app update when the panel bumps (the rare exceptions are noted in this app's release notes). Panel **3.10.0** is one: creating Shadowsocks inbounds and MASQUE support need app **v0.15.1** or newer.
+> ✅ **Compatible with 3x-ui panels up to v3.13.0.** The app speaks the panel's stable REST API, so a new panel release does **not** require a new app version — no need to wait for an app update when the panel bumps (the rare exceptions are noted in this app's release notes). Panel **3.13.0** is one: creating Shadowsocks inbounds and MASQUE support need app **v0.15.1** or newer.
 
 This branch (`main`) holds the **Android** app (Kotlin + Jetpack Compose), built straight from the repository root.
 
@@ -26,7 +28,11 @@ This branch (`main`) holds the **Android** app (Kotlin + Jetpack Compose), built
 
 ### Android
 
-The current Android version is available only through the Google Play closed test.
+**[Download signed APK 26.12.28.97](https://github.com/yukh975/3X-UI-Manager/releases/download/v26.12.28.97/3x-ui-manager-26.12.28.97.apk)**
+
+Install directly without Google Play. If you already have the GitHub APK, install the update over it to keep your connections. Joining the Google Play test is optional.
+
+[F-Droid](https://f-droid.org/packages/net.yukh.xui) · The F-Droid catalog updates separately after its own build and verification.
 
 [Join the group](https://groups.google.com/g/3x-ui-manager-alpha) → [Enroll](https://play.google.com/apps/testing/net.yukh.manager3xui) → [Install from Google Play](https://play.google.com/store/apps/details?id=net.yukh.manager3xui)
 
@@ -39,9 +45,9 @@ Google signs the Google Play version. It has a different app ID from the old Git
 
 Unsure about access or already seeing two icons? Keep the old copy for now. Tap Open in Google Play to launch the new one. Add and test every connection before removing the old copy. Future updates come through Google Play.
 
-**iOS** — [unsigned IPA](https://github.com/yukh975/3X-UI-Manager/releases/latest) for sideloading with AltStore or Sideloadly.
+**iOS** — [unsigned IPA](https://github.com/yukh975/3X-UI-Manager/releases/download/v26.12.7.87/3x-ui-manager-26.12.7.87.ipa) for sideloading with AltStore or Sideloadly.
 
-Requires a panel running **3x-ui v3.3.0 or newer** (API-token auth); tested through **v3.10.0** (see the compatibility note at the top).
+Requires a panel running **3x-ui v3.3.0 or newer** (API-token auth); tested through **v3.13.0** (see the compatibility note at the top).
 
 ---
 
@@ -75,6 +81,9 @@ The upstream project lives at [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui
 
 ### Connect
 - **API token** (Bearer) only — paste a token from the panel. Requires panel **v3.3.0 or newer**.
+- **Connect by QR code** scans a code or opens a QR image or JSON file. Verify the panel address before filling in the form and tap **Connect**. The code contains a working API token. Delete the file after use. A saved token cannot be revealed, copied or displayed as a QR code. Choose **Change token** to enter a new one or **Keep current token** to cancel. Changing the panel address requires a fresh entry.
+- **Google Play.** Choose **About → Check for updates**. If an update is available, choose **Open in Google Play**. A TV without the store or a browser shows a QR code for the listing. By default checks run daily while the app is open. Choose hourly, weekly or manual checks instead if preferred. Hold the check button or OK on the remote to switch between public (Alpha and Production) and INTERNAL notices. The selection applies to this device only. Google Play determines which builds your account can install.
+- **What's new** shows the installed version in Internal. For a newer Alpha or Production version, it loads the exact release notes from yukh.net and saves them for offline reading. **Version history** includes all bundled releases and works offline.
 - **Self-signed TLS** toggle for panels with a self-signed certificate.
 - **Subscription base URL** field (see [Subscriptions](#subscriptions)).
 - The token is stored encrypted (`EncryptedSharedPreferences`, AES-256, key in the Android Keystore).
@@ -135,7 +144,7 @@ Structured editors over the panel's Xray config — each round-trips the **whole
 
 ## Authentication
 
-The app authenticates with an **API token** (Bearer) only, and is designed for panel **v3.4.x and newer** (tested through **v3.10.0**). There is no login/password mode.
+The app authenticates with an **API token** (Bearer) only, and is designed for panel **v3.4.x and newer** (tested through **v3.13.0**). There is no login/password mode.
 
 > **Panel v3.3.x users:** the current app version is optimised for **v3.4.x**. For panels on **v3.3.x**, use the last compatible release — **v0.3.23**.
 

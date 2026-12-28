@@ -63,6 +63,70 @@ import retrofit2.http.Streaming
 import retrofit2.http.Url
 
 interface XuiApi {
+    @GET("panel/api/clients/list/paged")
+    suspend fun clientPage(@Query("page") page: Int,@Query("pageSize") size: Int,
+        @Query("search") search: String, @Query("filter") filter: String, @Query("group") groups: String,
+        @Query("sort") sort: String, @Query("order") order: String): ApiResponse<net.yukh.xui.data.api.dto.ClientPage>
+    @GET("panel/api/clients/groups/clientPage")
+    suspend fun groupPage(@Query("group") group: String, @Query("mode") mode: String, @Query("page") page: Int): ApiResponse<net.yukh.xui.data.api.dto.ClientPage>
+    @retrofit2.http.Streaming @GET("panel/api/clients/groups/subLinks/export")
+    suspend fun groupExport(@Query("group") group: String): ResponseBody
+    @POST("panel/api/clients/subLinks/lookup")
+    suspend fun subLookup(@Body body: BulkEmailsRequest): ApiResponse<List<Client>>
+    @GET("panel/api/clients/unattachedAudit")
+    suspend fun unattached(@Query("afterId") after: Int): ApiResponse<JsonObject>
+    @GET("panel/api/clients/detachCandidates")
+    suspend fun candidates(@Query("inboundId") id: Int, @Query("page") page: Int, @Query("scopeToken") token: String?): ApiResponse<JsonObject>
+    @POST("panel/api/clients/detachCandidates/freeze")
+    suspend fun freeze(@Body body: JsonObject): ApiResponse<JsonObject>
+    @POST("panel/api/clients/bulkDetach")
+    suspend fun detachMany(@Body body: JsonObject): ApiResponse<JsonObject>
+    @GET("panel/api/clients/bulkDetach/{job}")
+    suspend fun progress(@Path("job") job: String): ApiResponse<JsonObject>
+
+    @GET("panel/api/hosts/list")
+    suspend fun hosts(): ApiResponse<List<JsonObject>>
+    @POST("panel/api/hosts/add")
+    suspend fun addHost(@Body body: JsonObject): ApiResponse<JsonElement>
+    @POST("panel/api/hosts/update/{group}")
+    suspend fun updateHost(@Path("group") group: String, @Body body: JsonObject): ApiResponse<JsonElement>
+    @POST("panel/api/hosts/del/{group}")
+    suspend fun deleteHost(@Path("group") group: String): ApiAck
+    @GET("panel/api/sub-balancers")
+    suspend fun subBalancers(): ApiResponse<List<JsonObject>>
+    @FormUrlEncoded @POST("panel/api/sub-balancers/{id}")
+    suspend fun saveProbe(@Path("id") id: Int, @Field("inboundIds") ids: List<Int>,
+        @retrofit2.http.FieldMap values: Map<String,String>): ApiResponse<JsonElement>
+    @GET("panel/api/xray/masterRouting")
+    suspend fun masterRules(): ApiResponse<List<JsonObject>>
+    @FormUrlEncoded @POST("panel/api/xray/masterRouting/remove")
+    suspend fun removeMaster(@Field("masterGuid") id: String): ApiAck
+    @POST("panel/api/xray/pia/{action}")
+    suspend fun pia(@Path("action") action: String, @Body body: JsonObject): ApiResponse<JsonObject>
+
+    @GET("panel/api/inbounds/summary")
+    suspend fun inboundSummary(): ApiResponse<List<InboundSlim>>
+    @POST("panel/api/inbounds/move/enroll/{id}")
+    suspend fun enrollMove(@Path("id") id: Int): ApiAck
+    @FormUrlEncoded @POST("panel/api/inbounds/checkTag")
+    suspend fun checkTag(@Field("inboundId") id: Int, @Field("newTag") tag: String): ApiResponse<JsonObject>
+    @GET("panel/api/inbounds/{id}/mixedLinks")
+    suspend fun mixedLinks(@Path("id") id: Int): ApiResponse<JsonObject>
+    @retrofit2.http.Streaming @GET("panel/api/inbounds/{id}/peerExport")
+    suspend fun peerExport(@Path("id") id: Int): ResponseBody
+    @FormUrlEncoded @POST("panel/api/server/getRemoteCertHash")
+    suspend fun certHash(@Field("server") server: String, @Field("sni") sni: String): ApiResponse<List<String>>
+
+    @FormUrlEncoded @POST("panel/api/server/logs/{count}")
+    suspend fun panelLogs(@Path("count") count: Int, @Field("level") level: String, @Field("syslog") syslog: Boolean): ApiResponse<List<String>>
+
+    @FormUrlEncoded @POST("panel/api/server/xraylogs/{count}")
+    suspend fun accessLogs(@Path("count") count: Int, @Field("filter") filter: String, @Field("showDirect") direct: Boolean,
+        @Field("showBlocked") blocked: Boolean, @Field("showProxy") proxy: Boolean): ApiResponse<List<JsonObject>>
+
+    @FormUrlEncoded @POST("panel/api/server/amneziawglogs/{count}")
+    suspend fun awgLogs(@Path("count") count: Int, @Field("filter") filter: String): ApiResponse<JsonObject>
+
 
     // ---- Server -----------------------------------------------------------
 
@@ -146,6 +210,9 @@ interface XuiApi {
     ): ApiAck
 
     // ---- Clients ----------------------------------------------------------
+
+    @GET("panel/api/clients/get")
+    suspend fun clientDetail(@Query("email") email: String): ApiResponse<net.yukh.xui.data.api.dto.ClientDetail>
 
     @GET("panel/api/clients/list")
     suspend fun listClients(): ApiResponse<List<Client>>
@@ -255,6 +322,48 @@ interface XuiApi {
     suspend fun onlinesByGuid(): ApiResponse<Map<String, List<String>>>
 
     // ---- Nodes ------------------------------------------------------------
+
+    @GET("panel/api/nodes/history/{id}/{metric}/{bucket}")
+    suspend fun nodeMetricHistory(
+        @Path("id") id: Int,
+        @Path("metric") metric: String,
+        @Path("bucket") bucket: Int,
+    ): ApiResponse<List<MetricPoint>>
+
+    @GET("panel/api/nodes/overview")
+    suspend fun nodeOverview(): ApiResponse<net.yukh.xui.data.api.dto.NodeOverview>
+
+    @GET("panel/api/nodes/routing")
+    suspend fun sharedRouting(): ApiResponse<JsonObject>
+
+    @POST("panel/api/nodes/routing")
+    suspend fun saveSharedRouting(@Body body: JsonObject): ApiResponse<JsonObject>
+
+    @GET("panel/api/inbounds/move/{id}/status")
+    suspend fun moveStatus(@Path("id") id: Int): ApiResponse<JsonObject>
+
+    @POST("panel/api/inbounds/move/{id}/preview")
+    suspend fun previewMove(@Path("id") id: Int, @Body body: JsonObject): ApiResponse<JsonObject>
+
+    @POST("panel/api/inbounds/move/{id}/reserve")
+    suspend fun reserveMove(@Path("id") id: Int, @Body body: JsonObject): ApiResponse<JsonObject>
+
+    @POST("panel/api/inbounds/move/operation/{operation}/{action}")
+    suspend fun changeMove(@Path("operation") operation: String, @Path("action") action: String): ApiAck
+
+    @POST("panel/api/xray/openvpnPreflight")
+    suspend fun openVpnPreflight(@Body settings: JsonObject): ApiResponse<JsonObject>
+
+    @GET("panel/api/xray/openvpnStatus")
+    suspend fun openVpnStatus(): ApiResponse<JsonObject>
+
+    @FormUrlEncoded
+    @POST("panel/api/xray/reconnectOpenVPN")
+    suspend fun reconnectOpenVpn(@Field("tag") tag: String): ApiAck
+
+    @FormUrlEncoded
+    @POST("panel/api/xray/parseOutboundLink")
+    suspend fun parseOutboundLink(@Field("link") link: String, @Field("includeProxy") includeProxy: Boolean): ApiResponse<JsonObject>
 
     @GET("panel/api/nodes/list")
     suspend fun listNodes(): ApiResponse<List<Node>>
@@ -366,6 +475,7 @@ interface XuiApi {
     // absolute sub URL + "?format=info"; the sub server may live on a different
     // host/port than the panel API, so this is an absolute @Url, not a base path.
     // Returns a bare object (no {success,obj} envelope) unlike the panel API.
+    @retrofit2.http.Headers("X-Public-Subscription: true")
     @GET
     suspend fun subInfo(@Url url: String): SubInfo
 

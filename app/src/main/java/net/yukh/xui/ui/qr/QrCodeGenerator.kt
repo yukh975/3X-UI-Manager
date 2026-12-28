@@ -2,6 +2,7 @@ package net.yukh.xui.ui.qr
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.core.graphics.createBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -28,7 +29,7 @@ object QrCodeGenerator {
                 pixels[offset + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
             }
         }
-        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
+        return createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
             setPixels(pixels, 0, size, 0, 0, size, size)
         }
     }

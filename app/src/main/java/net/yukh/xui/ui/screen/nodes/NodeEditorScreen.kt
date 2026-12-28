@@ -21,18 +21,15 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,8 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.i18n.tr
 import net.yukh.xui.ui.components.ConfirmDialog
+import net.yukh.xui.ui.components.EditorTopBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,8 +70,8 @@ fun NodeEditorScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
-            TopAppBar(
-                title = { Text(if (state.isNew) tr("Add node") else tr("Edit node")) },
+            EditorTopBar(
+                title = if (state.isNew) tr("Add node") else tr("Edit node"),
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Cancel"))
@@ -126,17 +125,17 @@ fun NodeEditorScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OutlinedTextField(
+            FormTextField(
                 value = state.name,
                 onValueChange = onName,
-                label = { Text(tr("Name")) },
+                label = tr("Name"),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = state.remark,
                 onValueChange = onRemark,
-                label = { Text(tr("Remark (optional)")) },
+                label = tr("Remark (optional)"),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -147,10 +146,10 @@ fun NodeEditorScreen(
                     onSelect = onScheme,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = state.port,
                     onValueChange = onPort,
-                    label = { Text(tr("Port")) },
+                    label = tr("Port"),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = (state.port.toIntOrNull() ?: 0) !in 1..65535,
@@ -158,24 +157,24 @@ fun NodeEditorScreen(
                 )
             }
 
-            OutlinedTextField(
+            FormTextField(
                 value = state.address,
                 onValueChange = onAddress,
-                label = { Text(tr("Address (IP or domain)")) },
+                label = tr("Address (IP or domain)"),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = state.basePath,
                 onValueChange = onBasePath,
-                label = { Text(tr("Base path")) },
+                label = tr("Base path"),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = state.apiToken,
                 onValueChange = onApiToken,
-                label = { Text(tr("API token")) },
+                label = tr("API token"),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 supportingText = {
@@ -195,10 +194,10 @@ fun NodeEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (state.tlsVerifyMode == "pin") {
-                OutlinedTextField(
+                FormTextField(
                     value = state.pinnedCertSha256,
                     onValueChange = onPinnedCert,
-                    label = { Text(tr("Certificate SHA-256 pin")) },
+                    label = tr("Certificate SHA-256 pin"),
                     singleLine = true,
                     isError = state.pinnedCertSha256.isBlank(),
                     supportingText = { Text(tr("SHA-256 of the node's certificate, hex or base64.")) },
@@ -289,13 +288,13 @@ private fun SchemeDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
-        OutlinedTextField(
+        FormTextField(
             value = value,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label) },
+            label = label,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(),
+            inputModifier = Modifier.fillMaxWidth().menuAnchor(),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { opt ->

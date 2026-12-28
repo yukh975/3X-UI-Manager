@@ -25,6 +25,7 @@ data class XrayConfigUiState(
     val unsupported: Boolean = false,
     val configText: String = "",
     val testUrl: String = "https://www.google.com/generate_204",
+    val dirty: Boolean = false,
     val saving: Boolean = false,
     val error: String? = null,
     val savedMessage: String? = null,
@@ -51,7 +52,7 @@ class XrayConfigViewModel @Inject constructor(
                             loading = false,
                             available = true,
                             appliesOnSave = appliesOnSave,
-                            configText = prettyJson.encodeToString(JsonElement.serializer(), env.xraySetting),
+                            dirty = false, configText = prettyJson.encodeToString(JsonElement.serializer(), env.xraySetting),
                             testUrl = env.outboundTestUrl,
                             error = null,
                         )
@@ -70,8 +71,8 @@ class XrayConfigViewModel @Inject constructor(
         }
     }
 
-    fun setConfigText(v: String) = _state.update { it.copy(configText = v, error = null) }
-    fun setTestUrl(v: String) = _state.update { it.copy(testUrl = v) }
+    fun setConfigText(v: String) = _state.update { it.copy(dirty = true, configText = v, error = null) }
+    fun setTestUrl(v: String) = _state.update { it.copy(dirty = true, testUrl = v) }
     fun dismissSavedMessage() = _state.update { it.copy(savedMessage = null) }
 
     fun save() {
@@ -90,7 +91,7 @@ class XrayConfigViewModel @Inject constructor(
             repo.updateXraySetting(minified, s.testUrl.trim())
                 .onSuccess {
                     val msg = repo.xraySaveMessage()
-                    _state.update { it.copy(saving = false, savedMessage = msg) }
+                    _state.update { it.copy(dirty = false, saving = false, savedMessage = msg) }
                 }
                 .onFailure { e ->
                     _state.update { it.copy(saving = false, error = e.message ?: "Save failed") }

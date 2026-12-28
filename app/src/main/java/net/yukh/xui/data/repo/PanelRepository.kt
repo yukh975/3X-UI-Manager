@@ -10,6 +10,9 @@ import net.yukh.xui.data.api.ApiResponse
 import net.yukh.xui.data.api.XuiApi
 import net.yukh.xui.security.LockState
 import net.yukh.xui.data.api.XuiApiFactory
+import net.yukh.xui.data.auth.TrustRequest
+import net.yukh.xui.data.auth.approved
+import net.yukh.xui.data.auth.nodeConnection
 import net.yukh.xui.data.api.dto.ApiAck
 import net.yukh.xui.data.api.dto.ApiToken
 import net.yukh.xui.data.api.dto.Client
@@ -92,6 +95,13 @@ class PanelRepository @Inject constructor(
     private val _activeProfileId = MutableStateFlow<String?>(null)
     val activeProfileId: StateFlow<String?> = _activeProfileId.asStateFlow()
 
+    private val _review = MutableStateFlow<TrustRequest?>(null)
+    private val declinedNodes = mutableSetOf<String>()
+    private val pendingNodes = linkedMapOf<String, TrustRequest>()
+    val review = _review.asStateFlow()
+    val locked = lockState.locked
+    private val _connectionEpoch = MutableStateFlow(0L)
+    val connectionEpoch = _connectionEpoch.asStateFlow()
     private var api: XuiApi? = null
     private var currentBaseUrl: String? = null
 
@@ -114,67 +124,54 @@ class PanelRepository @Inject constructor(
 
     // ---- Connection lifecycle ---------------------------------------------
 
-    /** Validate a token against the panel, then add it as a new profile (or update
-     *  the one with the same URL) and switch to it. Used by the Connect screen both
-     *  for the first sign-in and for adding another panel. */
-    suspend fun connectWithToken(
-        baseUrl: String,
-        allowInsecureTls: Boolean,
-        token: String,
-        subBaseUrl: String = "",
-        name: String = "",
-    ): Result<ServerStatus> {
-        val candidate = XuiApiFactory.tokenAuthed(baseUrl, allowInsecureTls, token, json)
-        return safeData { candidate.getServerStatus() }.onSuccess {
-            val existing = _profiles.value.firstOrNull { it.baseUrl == baseUrl }
-            val profile = ConnectionProfile(
-                baseUrl = baseUrl,
-                allowInsecureTls = allowInsecureTls,
-                auth = ConnectionAuth.Token(token),
-                subBaseUrl = subBaseUrl,
-                id = existing?.id ?: java.util.UUID.randomUUID().toString(),
-                name = ConnectionProfile.storedName(name, baseUrl),
-            )
-            val updated = if (existing != null) _profiles.value.map { if (it.id == profile.id) profile else it }
-            else _profiles.value + profile
-            _profiles.value = updated
-            store.saveProfiles(updated)
-            bindProfile(profile)
-            lastPanelVersion = it.panelVersion
-        }
-    }
-
-    /** Save edits to a saved profile, keeping its id. A changed URL, TLS mode or
-     *  token is checked against the panel first; a rename alone is saved offline. */
-    suspend fun updateProfile(
-        id: String,
-        baseUrl: String,
-        allowInsecureTls: Boolean,
-        token: String,
-        subBaseUrl: String,
-        name: String,
+    /** Only commit new credentials or transport settings after a successful status call. */
+    suspend fun saveConnection(
+        profile: ConnectionProfile,
+        editing: Boolean,
+        request: (TrustRequest) -> Unit,
     ): Result<Unit> {
-        val old = _profiles.value.firstOrNull { it.id == id } ?: return Result.failure(PanelError.NotConnected)
-        if (_profiles.value.urlTakenByOther(id, baseUrl)) {
+        val old = _profiles.value.firstOrNull { it.id == profile.id }
+        if (editing && old == null) return Result.failure(PanelError.NotConnected)
+        if (_profiles.value.urlTakenByOther(profile.id, profile.baseUrl)) {
             return Result.failure(PanelError.Rejected("Another saved panel already uses this URL"))
         }
-        val profile = old.edited(baseUrl, allowInsecureTls, token, subBaseUrl, name)
-        var checkedVersion: String? = null
-        if (profile.connectionDiffersFrom(old)) {
-            val candidate = XuiApiFactory.tokenAuthed(baseUrl, allowInsecureTls, token, json)
-            val status = safeData { candidate.getServerStatus() }
+        var version = lastPanelVersion
+        if (!editing || old == null || profile.connectionDiffersFrom(old)) {
+            val status = safeData { XuiApiFactory.tokenAuthed(profile, json, request).getServerStatus() }
             status.exceptionOrNull()?.let { return Result.failure(it) }
-            checkedVersion = status.getOrNull()?.panelVersion
+            version = status.getOrThrow().panelVersion
         }
-        val updated = _profiles.value.map { if (it.id == id) profile else it }
-        _profiles.value = updated
-        store.saveProfiles(updated)
-        if (_activeProfileId.value == id && profile != old) {
-            val version = checkedVersion ?: lastPanelVersion
+        if (_profiles.value.firstOrNull { it.id == profile.id } != old) return Result.failure(PanelError.NotConnected)
+        persist(profile)
+        if (!editing || (_activeProfileId.value == profile.id && profile != old)) {
             bindProfile(profile)
             lastPanelVersion = version
         }
         return Result.success(Unit)
+    }
+
+    private fun persist(profile: ConnectionProfile) {
+        val all = _profiles.value
+        val updated = if (all.any { it.id == profile.id }) all.map { if (it.id == profile.id) profile else it }
+            else all + profile
+        store.saveProfiles(updated)
+        _profiles.value = updated
+    }
+
+    /** A saved panel may need a first approval after migration or certificate renewal.
+     * Rebind only the active session. Never replay an interrupted edit or deletion. */
+    fun resolveTrust(challenge: TrustRequest, accept: Boolean) {
+        if (_review.value !== challenge || lockState.locked.value) return
+        val nextNode = pendingNodes.keys.firstOrNull()
+        _review.value = nextNode?.let { pendingNodes.remove(it) }
+        if (!accept) {
+            challenge.nodeKey?.let { declinedNodes.add(it) }
+            return
+        }
+        val profile = _profiles.value.firstOrNull { it.id == _activeProfileId.value } ?: return
+        val approved = profile.approved(challenge)
+        persist(approved)
+        if (challenge.nodeKey == null) bindProfile(approved)
     }
 
     /** Switch the active connection to a saved profile, rebuilding the API client.
@@ -204,6 +201,8 @@ class PanelRepository @Inject constructor(
     }
 
     private fun clearActiveBinding() {
+        _connectionEpoch.value++
+        _review.value = null
         api = null
         currentBaseUrl = null
         currentSubBase = null
@@ -343,6 +342,8 @@ class PanelRepository @Inject constructor(
         authedAck { it.setInboundEnable(id, EnableRequest(enable)) }
 
     // ---- Clients ----------------------------------------------------------
+
+    suspend fun clientDetail(email: String) = authedData { it.clientDetail(email) }
 
     suspend fun listClients(): Result<List<Client>> =
         authedData { it.listClients() }
@@ -555,6 +556,62 @@ class PanelRepository @Inject constructor(
 
     // ---- Nodes ------------------------------------------------------------
 
+    suspend fun nodeMetricHistory(id: Int, metric: String, bucket: Int): Result<List<MetricPoint>> =
+        authedData { it.nodeMetricHistory(id, metric, bucket) }
+
+    suspend fun panelLogs(count: Int, level: String, syslog: Boolean) = authedDataOrNull { it.panelLogs(count, level, syslog) }
+    suspend fun accessLogs(count: Int, filter: String, events: Set<Int>) =
+        authedDataOrNull { it.accessLogs(count, filter, 0 in events, 1 in events, 2 in events) }
+    suspend fun awgLogs(count: Int, filter: String) = authedData { it.awgLogs(count, filter) }
+
+    suspend fun compactInbounds() = if (panelVersionAtLeast(panelVersion(), 3,13,0))
+        authedData { it.inboundSummary() }.recoverCatching { error ->
+            if (error.isUnsupportedByPanel()) listInbounds().getOrThrow() else throw error
+        } else listInbounds()
+    suspend fun enrollMove(id: Int) = authedAck { it.enrollMove(id) }
+    suspend fun checkTag(id: Int, tag: String) = authedData { it.checkTag(id, tag) }
+    suspend fun mixedLinks(id: Int) = authedData { it.mixedLinks(id) }
+    suspend fun peerExport(id: Int) = checkNotNull(api).peerExport(id)
+    fun panelHost() = currentBaseUrl?.let { PanelSettings.hostOf(it) }.orEmpty()
+    suspend fun certHash(server: String, sni: String) = authedData { it.certHash(server, sni) }
+
+    fun mcpEndpoint() = currentBaseUrl?.trimEnd('/')?.plus("/panel/api/mcp").orEmpty()
+    suspend fun hosts() = authedDataOrNull { it.hosts() }
+    suspend fun writeHost(group: String, body: JsonObject) = authedDataOrNull {
+        if (group.isBlank()) it.addHost(body) else it.updateHost(group,body)
+    }
+    suspend fun deleteHost(group: String) = authedAck { it.deleteHost(group) }
+    suspend fun subBalancers() = authedDataOrNull { it.subBalancers() }
+    suspend fun saveProbe(id: Int, ids: List<Int>, values: Map<String,String>) = authedDataOrNull { it.saveProbe(id,ids,values) }
+    suspend fun masterRules() = authedDataOrNull { it.masterRules() }
+    suspend fun removeMaster(id: String) = authedAck { it.removeMaster(id) }
+    suspend fun pia(action: String, body: JsonObject) = authedDataOrNull { it.pia(action, body) }
+
+    suspend fun clientPage(page: Int, search: String, filter: String, groups: String, sort: String) =
+        authedData { it.clientPage(page,100,search,filter,groups,sort.substringBefore(':'),sort.substringAfter(':')) }
+    suspend fun groupPage(group: String, mode: String, page: Int) = authedData { it.groupPage(group,mode,page) }
+    suspend fun groupExport(group: String) = checkNotNull(api).groupExport(group)
+    suspend fun subLookup(emails: List<String>) = authedData { it.subLookup(BulkEmailsRequest(emails)) }
+    suspend fun unattached(after: Int) = authedData { it.unattached(after) }
+    suspend fun candidates(id: Int, page: Int, token: String?) = authedData { it.candidates(id,page,token) }
+    suspend fun freeze(id: Int) = authedData { it.freeze(JsonObject(mapOf("inboundId" to kotlinx.serialization.json.JsonPrimitive(id)))) }
+    suspend fun detachMany(body: JsonObject) = authedData { it.detachMany(body) }
+    suspend fun progress(job: String) = authedData { it.progress(job) }
+
+    suspend fun nodeOverview() = authedData { it.nodeOverview() }
+    suspend fun sharedRouting() = authedData { it.sharedRouting() }
+    suspend fun saveSharedRouting(body: JsonObject) = authedData { it.saveSharedRouting(body) }
+
+    suspend fun moveStatus(id: Int) = authedDataOrNull { it.moveStatus(id) }
+    suspend fun previewMove(id: Int, body: JsonObject) = authedData { it.previewMove(id, body) }
+    suspend fun reserveMove(id: Int, body: JsonObject) = authedData { it.reserveMove(id, body) }
+    suspend fun changeMove(operation: String, action: String) = authedAck { it.changeMove(operation, action) }
+
+    suspend fun openVpnPreflight(settings: JsonObject) = authedData { it.openVpnPreflight(settings) }
+    suspend fun openVpnStatus() = authedData { it.openVpnStatus() }
+    suspend fun reconnectOpenVpn(tag: String) = authedAck { it.reconnectOpenVpn(tag) }
+    suspend fun parseOutboundLink(link: String) = authedData { it.parseOutboundLink(link.trim(), true) }
+
     suspend fun listNodes(): Result<List<Node>> =
         authedData { it.listNodes() }
 
@@ -599,9 +656,26 @@ class PanelRepository @Inject constructor(
             .let { if (it.startsWith("/")) it else "/$it" }
             .let { if (it.endsWith("/")) it else "$it/" }
         val base = "${node.scheme}://${node.address}:${node.port}$bp"
-        val insecure = node.tlsVerifyMode.equals("skip", ignoreCase = true)
-        val nodeApi = XuiApiFactory.tokenAuthed(base, insecure, node.apiToken, json)
-        return safeData { nodeApi.listOnlines() }
+        val parent = _profiles.value.firstOrNull { it.id == _activeProfileId.value }
+            ?: return Result.failure(PanelError.NotConnected)
+        val epoch = _connectionEpoch.value
+        val key = "${node.id} $base"
+        val target = parent.nodeConnection(node, base, key)
+        return safeData {
+            XuiApiFactory.tokenAuthed(target, json) { challenge ->
+                // Never override an administrator-specified node pin.
+                if (challenge.fingerprint == null || node.tlsVerifyMode.equals("skip", true)) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        if (epoch == _connectionEpoch.value && key !in declinedNodes && _review.value?.nodeKey != key &&
+                            _profiles.value.firstOrNull { it.id == parent.id }?.nodeTrust?.get(key) == parent.nodeTrust[key]) {
+                            val nodeReview = challenge.copy(nodeKey = key)
+                            if (_review.value == null) _review.value = nodeReview
+                            else pendingNodes[key] = nodeReview
+                        }
+                    }
+                }
+            }.listOnlines()
+        }
     }
 
     // ---- Xray config (session-auth only) ----------------------------------
@@ -709,13 +783,25 @@ class PanelRepository @Inject constructor(
     /** Bind the active API client to a profile (rebuilds the Retrofit client and
      *  persists it as the active profile). */
     private fun bindProfile(p: ConnectionProfile) {
-        val token = (p.auth as ConnectionAuth.Token).token
-        api = XuiApiFactory.tokenAuthed(p.baseUrl, p.allowInsecureTls, token, json)
+        declinedNodes.clear()
+        pendingNodes.clear()
+        val epoch = _connectionEpoch.value + 1
+        val once = java.util.concurrent.atomic.AtomicBoolean()
+        val next = XuiApiFactory.tokenAuthed(p, json) { prompt ->
+            if (once.compareAndSet(false, true)) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (_connectionEpoch.value == epoch && _activeProfileId.value == p.id) _review.value = prompt
+                }
+            }
+        }
+        _review.value = null
+        api = next
         currentBaseUrl = p.baseUrl
         currentSubBase = p.subBaseUrl
         cachedSettings = null
         lastPanelVersion = ""
         _activeProfileId.value = p.id
+        _connectionEpoch.value = epoch
         store.setActiveId(p.id)
         _connected.value = true
         _authError.value = null
@@ -809,7 +895,16 @@ class PanelRepository @Inject constructor(
     private inline fun <T> catching(block: () -> Result<T>): Result<T> = try {
         block()
     } catch (e: HttpException) {
-        Result.failure(PanelError.Http(e.code()))
+        // Only display the panel's localized move error, never an arbitrary HTML response.
+        val detail = if (e.response()?.raw()?.request?.url?.encodedPath?.contains("/inbounds/move/") == true) {
+            runCatching {
+                val body = e.response()?.errorBody()?.use { it.charStream().readText() }.orEmpty()
+                (json.parseToJsonElement(body) as? JsonObject)?.get("msg")?.let {
+                    (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.take(240)
+                }
+            }.getOrNull()
+        } else null
+        Result.failure(PanelError.Http(e.code(), detail))
     } catch (e: IOException) {
         Result.failure(PanelError.Network(e.message ?: e.javaClass.simpleName))
     } catch (e: SerializationException) {
@@ -818,6 +913,8 @@ class PanelRepository @Inject constructor(
         // obvious whether the panel returned HTML (wrong base path / auth
         // wall) or just a schema-shape we don't handle yet.
         Result.failure(PanelError.BadResponse(e.message?.lines()?.firstOrNull()))
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e)
     }
@@ -862,7 +959,7 @@ fun Result<*>.isUnsupportedByPanel(): Boolean = exceptionOrNull().isUnsupportedB
 
 sealed class PanelError(message: String) : RuntimeException(message) {
     data object NotConnected : PanelError("Not connected to a panel")
-    data class Http(val code: Int) : PanelError("HTTP $code")
+    data class Http(val code: Int, val detail: String? = null) : PanelError(listOfNotNull("HTTP $code", detail).joinToString(" · "))
     data class Network(val reason: String) : PanelError("Network error: $reason")
     data class BadResponse(val detail: String?) : PanelError(
         buildString {

@@ -16,5 +16,6 @@ data class XraySettingEnvelope(
     /** Outbounds injected at runtime from outbound subscriptions. They are not
      *  part of the editable template — the panel merges them on config
      *  generation — so the app lists them read-only. Absent on older panels. */
+    val openvpnEnabled: Boolean = false,
     val subscriptionOutbounds: List<kotlinx.serialization.json.JsonObject> = emptyList(),
 )

@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -37,7 +36,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +52,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.json.array
 import net.yukh.xui.data.json.asObject
 import net.yukh.xui.data.json.boolOrNull
@@ -68,6 +67,7 @@ import net.yukh.xui.data.json.strings
 import net.yukh.xui.data.json.parseCsv
 import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
+import net.yukh.xui.ui.components.EditorTopBar
 import net.yukh.xui.ui.components.PanelFeatureUnsupported
 import net.yukh.xui.ui.components.ConfirmDialog
 import net.yukh.xui.ui.components.ExportJsonDialog
@@ -111,6 +111,7 @@ private fun parseRulesImport(text: String): List<JsonElement>? {
 @Composable
 fun RoutingScreen(onClose: () -> Unit, vm: RoutingViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val close = net.yukh.xui.ui.components.discardGuard(state.dirty, onClose)
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.load() }
     val lang = LocalAppLanguage.current
@@ -143,9 +144,9 @@ fun RoutingScreen(onClose: () -> Unit, vm: RoutingViewModel = hiltViewModel()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(tr("Routing")) },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close")) } },
+            EditorTopBar(
+                title = tr("Routing"),
+                navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close")) } },
                 actions = {
                     if (state.available) TextButton(onClick = vm::save, enabled = state.dirty && !state.saving) {
                         if (state.saving) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text(tr("Save"))
@@ -186,18 +187,18 @@ private fun RouteTestDialog(
         onDismissRequest = { vm.clearRouteTest(); onClose() },
         title = { Text(tr("Test route")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FormTextField(
                     value = dest,
                     onValueChange = { dest = it },
-                    label = { Text(tr("Domain or IP")) },
+                    label = tr("Domain or IP"),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                FormTextField(
                     value = port,
                     onValueChange = { port = it.filter(Char::isDigit) },
-                    label = { Text(tr("Port (optional)")) },
+                    label = tr("Port (optional)"),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -385,8 +386,8 @@ private fun RuleEditor(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(if (isNew) tr("New rule") else tr("Edit rule")) },
+            EditorTopBar(
+                title = if (isNew) tr("New rule") else tr("Edit rule"),
                 navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close")) } },
                 actions = { TextButton(onClick = onDone) { Text(tr("Save")) } },
             )

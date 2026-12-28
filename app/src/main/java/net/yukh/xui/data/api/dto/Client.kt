@@ -57,6 +57,8 @@ data class Client(
     val trafficReset: String = "never",
     val trafficResetDay: Int = 1,
     val limitHwid: Int = 0,
+    val wgDeviceLimit: Int? = null,
+    val clientHostRuleIds: List<Int>? = null,
     val forwardedPorts: String = "",
     val group: String = "",
     val comment: String = "",
@@ -107,6 +109,8 @@ data class Client(
         trafficReset = trafficReset,
         trafficResetDay = trafficResetDay,
         limitHwid = limitHwid,
+        wgDeviceLimit = wgDeviceLimit,
+        clientHostRuleIds = clientHostRuleIds,
         forwardedPorts = forwardedPorts,
         createdAt = createdAt,
         updatedAt = updatedAt,
@@ -125,3 +129,15 @@ private fun reverseObject(raw: JsonElement?): JsonObject? {
     val tag = runCatching { obj["tag"]?.jsonPrimitive?.contentOrNull }.getOrNull()
     return obj.takeIf { !tag.isNullOrBlank() }
 }
+
+@Serializable
+data class ClientDetail(val client: Client, val inboundIds: List<Int>)
+
+/** Only policy and bindings can be inherited. The panel generates fresh protocol credentials. */
+internal fun Client.clonePolicy() = ClientModel(
+    resetWeekday = resetWeekday,
+    flow = flow,
+    security = security.ifBlank { "auto" },
+    wgDeviceLimit = wgDeviceLimit,
+    clientHostRuleIds = clientHostRuleIds,
+)

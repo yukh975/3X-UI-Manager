@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -63,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.api.dto.Client
 import net.yukh.xui.data.api.dto.ClientGroup
 import net.yukh.xui.i18n.tr
@@ -171,6 +171,7 @@ fun GroupsScreen(
                         items(state.groups, key = { it.name }) { group ->
                             GroupCard(
                                 group = group,
+                                paged = state.paged, repo = vm.repo,
                                 members = state.members[group.name].orEmpty(),
                                 busy = state.busy,
                                 onOpenClient = onOpenClient,
@@ -274,6 +275,8 @@ fun GroupsScreen(
 @Composable
 private fun GroupCard(
     group: ClientGroup,
+    paged: Boolean,
+    repo: net.yukh.xui.data.repo.PanelRepository,
     members: List<Client>,
     busy: Boolean,
     onOpenClient: (String) -> Unit,
@@ -351,7 +354,8 @@ private fun GroupCard(
                 if (up != null && down != null) "↑ ${up.formatBytes()}   ↓ ${down.formatBytes()}   ·   $total" else total,
                 style = MaterialTheme.typography.labelMedium,
             )
-            if (expanded) {
+            if (expanded && paged) GroupMembers(group.name, repo, onOpenClient)
+            if (expanded && !paged) {
                 HorizontalDivider(Modifier.padding(top = 4.dp, end = 8.dp))
                 if (members.isEmpty()) {
                     Text(
@@ -398,10 +402,10 @@ private fun GroupNameDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (renaming == null) tr("Create group") else tr("Rename group")) },
         text = {
-            OutlinedTextField(
+            FormTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(tr("Group name")) },
+                label = tr("Group name"),
                 singleLine = true,
                 isError = taken,
                 supportingText = if (taken) {
@@ -494,10 +498,10 @@ private fun GroupClientsPickerScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            OutlinedTextField(
+            FormTextField(
                 value = picker.query,
                 onValueChange = onQuery,
-                label = { Text(tr("Search clients")) },
+                label = tr("Search clients"),
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

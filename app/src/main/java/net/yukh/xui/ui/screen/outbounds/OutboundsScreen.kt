@@ -1,12 +1,18 @@
 package net.yukh.xui.ui.screen.outbounds
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import net.yukh.xui.ui.components.FormTextField
 import net.yukh.xui.data.api.dto.OUTBOUND_PROTOCOLS
 import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,7 +39,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -51,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +69,8 @@ import net.yukh.xui.data.api.dto.TestOutboundResult
 import net.yukh.xui.data.api.dto.outboundTag
 import net.yukh.xui.data.json.asObject
 import net.yukh.xui.data.parse.parseVlessLink
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
 import net.yukh.xui.ui.components.PanelFeatureUnsupported
@@ -100,37 +106,46 @@ fun OutboundsScreen(
         state.savedMessage?.let { snackbar.showSnackbar(tr(lang, it)); vm.dismissSavedMessage() }
     }
     LaunchedEffect(state.error) {
-        if (state.available) state.error?.let { snackbar.showSnackbar(it); vm.dismissError() }
+        if (state.available) state.error?.let { snackbar.showSnackbar(tr(lang,it)); vm.dismissError() }
     }
 
+    val close = net.yukh.xui.ui.components.discardGuard(state.dirty, onClose)
     // --- Editor overlay ---
     val editing = state.editing
     if (editing != null) {
         // System back leaves the editor like its arrow does; it used to close the whole
         // Outbounds screen and drop every edit made so far.
-        BackHandler(onBack = vm::closeEditor)
+        val cancel = net.yukh.xui.ui.components.discardGuard(editing.isNew || editing.draft != state.outbounds.getOrNull(editing.index), vm::closeEditor)
         var confirmDelete by remember { mutableStateOf(false) }
         OutboundEditorScreen(
             editing = editing,
             error = state.editorError,
             onDraftChange = vm::updateDraft,
             onDone = vm::saveDraft,
-            onCancel = vm::closeEditor,
+            onCancel = cancel,
             onDelete = if (!editing.isNew) ({ confirmDelete = true }) else null,
-            protocols = if (state.panel380) OUTBOUND_PROTOCOLS + "amneziawg" else OUTBOUND_PROTOCOLS,
+            protocols = buildList {
+                addAll(OUTBOUND_PROTOCOLS)
+                if (state.panel380) add("amneziawg")
+                if (state.panel3130) add("masque")
+                if (state.openVpnEnabled) add("openvpn")
+            },
+            vm = vm,
+            panel3130 = state.panel3130,
+            openVpnEnabled = state.openVpnEnabled,
             panel3100 = state.panel3100,
         )
         if (confirmDelete) {
             ConfirmDialog(
                 title = tr("Delete outbound?"),
-                text = editing.draft.outboundTag().ifBlank { tr("This outbound") },
+                text = (listOf(editing.draft.outboundTag()) + vm.plan(setOf(editing.index)).affected).joinToString("\n"),
                 confirmLabel = tr("Delete"),
                 destructive = true,
                 onConfirm = {
                     confirmDelete = false
                     val i = editing.index
                     vm.closeEditor()
-                    vm.deleteAt(i)
+                    vm.delete(setOf(i))
                 },
                 onDismiss = { confirmDelete = false },
             )
@@ -139,7 +154,8 @@ fun OutboundsScreen(
     }
 
     // --- List ---
-    var pendingDelete by remember { mutableStateOf<Int?>(null) }
+    var selected by remember(state.outbounds) { mutableStateOf(emptySet<Int>()) }
+    var pendingDelete by remember(state.outbounds) { mutableStateOf<Set<Int>?>(null) }
     var showImport by remember { mutableStateOf(false) }
     var linkText by remember { mutableStateOf("") }
     var linkError by remember { mutableStateOf<String?>(null) }
@@ -154,7 +170,7 @@ fun OutboundsScreen(
             TopAppBar(
                 title = { Text(tr("Outbounds")) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    IconButton(onClick = close) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close"))
                     }
                 },
@@ -179,7 +195,7 @@ fun OutboundsScreen(
                                     onClick = { outboundsMenu = false; showSubs = true },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(tr("Import from vless:// link")) },
+                                    text = { Text(tr(if (state.panel3130) "Import link" else "Import from vless:// link")) },
                                     onClick = { outboundsMenu = false; showImport = true },
                                 )
                                 DropdownMenuItem(
@@ -235,12 +251,18 @@ fun OutboundsScreen(
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 88.dp),
                 ) {
                     item {
                         OutboundTestModeRow(mode = state.testMode, onModeChange = vm::setTestMode)
                     }
+                    if (selected.isNotEmpty()) item {
+                        TextButton({ pendingDelete = selected }, enabled = !state.saving) { Text(tr("Delete") + " · " + selected.size) }
+                    }
                     itemsIndexed(state.outbounds) { index, ob ->
+                        androidx.compose.material3.FilterChip(index in selected, {
+                            selected = if (index in selected) selected - index else selected + index
+                        }, { Text("#" + (index + 1) + " " + ob.outboundTag()) })
                         OutboundRow(
                             index = index,
                             total = state.outbounds.size,
@@ -253,7 +275,7 @@ fun OutboundsScreen(
                             onClick = { vm.openEdit(index) },
                             onUp = { vm.move(index, -1) },
                             onDown = { vm.move(index, +1) },
-                            onDelete = { pendingDelete = index },
+                            onDelete = { pendingDelete = setOf(index) },
                         )
                     }
 
@@ -288,13 +310,13 @@ fun OutboundsScreen(
     }
 
     pendingDelete?.let { idx ->
-        val tag = state.outbounds.getOrNull(idx)?.outboundTag().orEmpty()
+        val tag = (idx.map { state.outbounds[it].outboundTag() } + vm.plan(idx).affected).joinToString("\n")
         ConfirmDialog(
             title = tr("Delete outbound?"),
             text = tag.ifBlank { tr("This outbound") },
             confirmLabel = tr("Delete"),
             destructive = true,
-            onConfirm = { pendingDelete = null; vm.deleteAt(idx) },
+            onConfirm = { pendingDelete = null; vm.delete(idx) },
             onDismiss = { pendingDelete = null },
         )
     }
@@ -322,15 +344,18 @@ fun OutboundsScreen(
     }
 
     if (showImport) {
+        val scope = rememberCoroutineScope()
+        var parsing by remember { mutableStateOf(false) }
+        val invalidShare = tr("Invalid share link")
         AlertDialog(
             onDismissRequest = { showImport = false; linkText = ""; linkError = null },
-            title = { Text(tr("Import from vless:// link")) },
+            title = { Text(tr(if (state.panel3130) "Import link" else "Import from vless:// link")) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FormTextField(
                         value = linkText,
                         onValueChange = { linkText = it; linkError = null },
-                        label = { Text(tr("Paste vless:// link")) },
+                        label = tr(if (state.panel3130) "Share link" else "Paste vless:// link"),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     linkError?.let {
@@ -339,13 +364,21 @@ fun OutboundsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val parsed = parseVlessLink(linkText)
-                    if (parsed == null) {
-                        linkError = invalidLink
-                    } else {
-                        showImport = false; linkText = ""; linkError = null
-                        vm.openImported(parsed)
+                TextButton(enabled = !parsing, onClick = {
+                    val input = linkText
+                    parsing = true
+                    scope.launch {
+                        val parsed = if (state.panel3130) vm.parseLink(input).getOrNull() else parseVlessLink(input)
+                        parsing = false
+                        if (input != linkText) return@launch
+                        if (parsed == null) {
+                            linkError = if (state.panel3130) invalidShare else invalidLink
+                        } else {
+                            showImport = false
+                            linkText = ""
+                            linkError = null
+                            vm.openImported(parsed)
+                        }
                     }
                 }) { Text(tr("Import")) }
             },
@@ -356,16 +389,19 @@ fun OutboundsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutboundTestModeRow(mode: String, onModeChange: (String) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
         Text(tr("Test mode"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf("tcp" to "TCP", "http" to "HTTP", "real" to tr("Real delay")).forEach { (value, label) ->
-            FilterChip(selected = mode == value, onClick = { onModeChange(value) }, label = { Text(label) })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("tcp" to "TCP", "http" to "HTTP", "real" to tr("Real delay")).forEach { (value, label) ->
+                FilterChip(
+                    selected = mode == value,
+                    onClick = { onModeChange(value) },
+                    label = { Text(label, maxLines = 1, softWrap = false) },
+                )
+            }
         }
     }
 }
@@ -386,36 +422,38 @@ private fun OutboundRow(
     onDelete: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("#${index + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(tag.ifBlank { "(no tag)" }, style = MaterialTheme.typography.titleSmall)
-                val sub = buildString {
-                    append(protocol)
-                    if (address.isNotBlank()) append("  ·  ").also { append(address) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("#${index + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(tag.ifBlank { "(no tag)" }, style = MaterialTheme.typography.titleSmall)
+                    val sub = buildString {
+                        append(protocol)
+                        if (address.isNotBlank()) append("  ·  ").also { append(address) }
+                    }
+                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (index == 0) {
+                        Text(tr("default route"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    result?.let { TestResultLine(it) }
                 }
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (index == 0) {
-                    Text(tr("default route"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (testing) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    TextButton(onClick = onTest) { Text(tr("Test")) }
                 }
-                result?.let { TestResultLine(it) }
-            }
-            if (testing) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                TextButton(onClick = onTest) { Text(tr("Test")) }
-            }
-            IconButton(onClick = onUp, enabled = index > 0) {
-                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = tr("Move up"))
-            }
-            IconButton(onClick = onDown, enabled = index < total - 1) {
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("Move down"))
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Outlined.Delete, contentDescription = tr("Delete"))
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onUp, enabled = index > 0) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = tr("Move up"))
+                }
+                IconButton(onClick = onDown, enabled = index < total - 1) {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("Move down"))
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Outlined.Delete, contentDescription = tr("Delete"))
+                }
             }
         }
     }
@@ -441,13 +479,11 @@ private fun SubscriptionOutboundRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(tag.ifBlank { "—" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tag.ifBlank { "—" }, style = MaterialTheme.typography.bodyLarge)
                 Text(
                     listOfNotNull(protocol.takeIf { it.isNotBlank() }, address.takeIf { it.isNotBlank() }).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 result?.let { TestResultLine(it) }
             }

@@ -63,16 +63,15 @@ base {
 val changelogAssetsDir = layout.buildDirectory.dir("generated/changelog/assets")
 val copyChangelogs = tasks.register<Copy>("copyChangelogs") {
     from(rootProject.file("CHANGELOG.md")) { rename { "changelog-en.md" } }
+    from(rootProject.file("CHANGELOG.zh.md")) { rename { "changelog-zh.md" } }
     from(rootProject.file("CHANGELOG.ru.md")) { rename { "changelog-ru.md" } }
     into(changelogAssetsDir)
 }
 
 android {
     namespace = "net.yukh.xui"
-    compileSdk = 35
-    // Pin build-tools to match compileSdk (and what CI installs). Without this
-    // AGP falls back to its bundled default (34.0.0), which the runner may not
-    // have, failing the release build with "Failed to install build-tools;34".
+    compileSdk = 36
+    // Keep the same explicit build-tools version on CI and F-Droid with API 36.
     buildToolsVersion = "35.0.0"
 
     // The generated dir is registered as an asset source and preBuild depends on
@@ -88,12 +87,13 @@ android {
 
     defaultConfig {
         applicationId = "net.yukh.xui"
+        buildConfigField("boolean", "GOOGLE_PLAY", "false")
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         // Literals stamped by scripts/stamp-version.sh: F-Droid rebuilds later, and
         // its checkupdates reads them from this file at the tag.
-        versionCode = 1000087
-        versionName = "26.12.7.87"
+        versionCode = 1000097
+        versionName = "26.12.28.97"
         System.getenv("CI_COMMIT_TAG")?.let { tag ->
             check(tag == "v" + versionName && versionCode == buildVersionCode(tag)) {
                 "tag $tag does not match versionName $versionName / versionCode $versionCode; run scripts/stamp-version.sh"
@@ -145,6 +145,15 @@ android {
             isDefault = true
             buildConfigField("boolean", "IN_APP_UPDATER", "true")
         }
+        // Keep the store variant out of default builds, including F-Droid.
+        if (providers.gradleProperty("googlePlay").orNull == "true") {
+            create("play") {
+                dimension = "dist"
+                applicationId = "net.yukh.manager3xui"
+                buildConfigField("boolean", "GOOGLE_PLAY", "true")
+                buildConfigField("boolean", "IN_APP_UPDATER", "false")
+            }
+        }
         create("fdroid") {
             dimension = "dist"
             buildConfigField("boolean", "IN_APP_UPDATER", "false")
@@ -181,9 +190,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
 
@@ -210,10 +217,15 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.androidx.security.crypto)
+    implementation(libs.tink.android)
     implementation(libs.androidx.biometric)
     implementation(libs.zxing.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
 
     testImplementation(libs.junit)
+    testImplementation("com.squareup.okhttp3:okhttp-tls:${libs.versions.okhttp.get()}")
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

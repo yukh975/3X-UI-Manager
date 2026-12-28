@@ -1,0 +1,1 @@
+One restart menu per node with separate Xray and panel confirmation. Improved outbound controls on narrow screens. The log viewer has a menu icon, wrapping filters, a full-width export button and guidance when Xray access logging is disabled.

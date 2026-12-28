@@ -25,6 +25,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.key.*
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.animateScrollBy
+import kotlinx.coroutines.launch
+import net.yukh.xui.ui.components.isTelevision
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,82 +52,93 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.yukh.xui.i18n.LocalAppLanguage
 import net.yukh.xui.i18n.tr
+import net.yukh.xui.ui.format.formatChangelogDate
 
-/**
- * The app's release history, read from the changelog bundled in the APK. Opened
- * from About — the update prompt only ever shows the one version you're moving
- * to, and there was no way to look back at what changed before that.
- *
- * Rendered as a full-screen overlay in the activity window, like the other
- * full-screen screens here: a Compose Dialog window doesn't reliably receive
- * system-bar insets, so the last card ended up under the navigation bar.
- */
+/** A single exact release for What's new, or the complete bundled archive. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChangelogScreen(onClose: () -> Unit) {
+fun ChangelogScreen(version: String? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
-    val releases = remember(lang) { Changelog.load(context, lang) }
-
-    Surface(modifier = Modifier.fillMaxSize()) {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text(tr("Changelog")) },
-                        navigationIcon = {
-                            IconButton(onClick = onClose) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close"))
-                            }
-                        },
-                    )
-                },
-            ) { padding ->
-                if (releases.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
-                        Text(
-                            tr("No changelog available."),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+    val tv = isTelevision()
+    val back = remember { FocusRequester() }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val entries = key(lang, version) {
+        produceState<List<ChangelogRelease>?>(initialValue = null) {
+            value = Changelog.entries(context, lang, version)
+        }.value
+    }
+    LaunchedEffect(tv) { if (tv) back.requestFocus() }
+    // The single release may be taller than a TV. Keep the back button focused
+    // while arrows scroll the text. The archive has focusable release headers.
+    Surface(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+        val step = when (event.key) {
+            Key.DirectionUp -> -1
+            Key.DirectionDown -> 1
+            else -> return@onPreviewKeyEvent false
+        }
+        if (!tv || version == null) return@onPreviewKeyEvent false
+        if (event.type == KeyEventType.KeyDown) {
+            scope.launch { list.animateScrollBy(step * list.layoutInfo.viewportSize.height * .65f) }
+        }
+        true
+    }) {
+        Scaffold(topBar = {
+            TopAppBar(
+                title = { Text(if (version == null) tr("Version history") else tr("What's new")) },
+                navigationIcon = {
+                    IconButton(onClick = onClose, modifier = Modifier.focusRequester(back)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Close"))
                     }
-                } else {
-                    LazyColumn(
-                        // Scaffold's padding carries the navigation-bar inset here
-                        // (the activity window is edge-to-edge), which is what keeps
-                        // the last release card clear of the system buttons.
-                        modifier = Modifier.fillMaxSize().padding(padding),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(releases, key = { it.version }) { release ->
-                            // The newest version is the one people open this for.
-                            ReleaseCard(release, initiallyExpanded = release == releases.first())
-                        }
+                },
+            )
+        }) { padding ->
+            if (entries.isNullOrEmpty()) {
+                Box(Modifier.fillMaxSize().padding(padding).padding(16.dp), Alignment.Center) {
+                    Text(when {
+                        entries == null -> tr("Loading release notes…")
+                        version != null -> tr("Release notes unavailable for") + " " + version
+                        else -> tr("No changelog available.")
+                    }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(
+                    state = list,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(entries, key = { it.version }) { release ->
+                        ReleaseCard(release, initiallyExpanded = release == entries.first(), single = version != null)
                     }
                 }
             }
         }
+    }
 }
 
 @Composable
-private fun ReleaseCard(release: ChangelogRelease, initiallyExpanded: Boolean) {
+private fun ReleaseCard(release: ChangelogRelease, initiallyExpanded: Boolean, single: Boolean) {
     var expanded by rememberSaveable(release.version) { mutableStateOf(initiallyExpanded) }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth().then(if (single) Modifier else Modifier.clickable { expanded = !expanded }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(release.version, style = MaterialTheme.typography.titleMedium)
                     if (release.date.isNotBlank()) {
+                        val lang = LocalAppLanguage.current
                         Text(
-                            release.date,
+                            remember(release.date, lang) { formatChangelogDate(release.date, lang) },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                Icon(
+                if (!single) Icon(
                     imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = if (expanded) tr("Collapse") else tr("Expand"),
                 )

@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package net.yukh.xui.ui.screen.clients
 
+import net.yukh.xui.ui.components.FormPair
+import net.yukh.xui.ui.format.formatBytes
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -64,6 +67,7 @@ import net.yukh.xui.ui.qr.qrImageBitmap
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClientShareSheet(
+    detail: net.yukh.xui.data.api.dto.Client? = null,
     email: String,
     links: List<String>,
     loading: Boolean,
@@ -79,11 +83,13 @@ fun ClientShareSheet(
     onGenerateHappLink: () -> Unit,
     sheetState: SheetState,
     onDismiss: () -> Unit,
+    onClone: (() -> Unit)?,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onIpLog: () -> Unit,
     onResetTraffic: () -> Unit,
     onWireGuardDevices: (() -> Unit)? = null,
+    onLogs: () -> Unit,
     onHistory: (() -> Unit)? = null,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -108,8 +114,6 @@ fun ClientShareSheet(
             Text(
                 email,
                 style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
 
@@ -149,6 +153,12 @@ fun ClientShareSheet(
                 }
             }
 
+            detail?.let { client ->
+                Text(tr("Usage") + " · ↑ " + client.up.formatBytes() + " ↓ " + client.down.formatBytes())
+                Text(tr("Limits") + " · " + (if (client.quota > 0) client.quota.formatBytes() else "∞") +
+                    " · IP " + client.limitIp + " · HWID " + client.limitHwid)
+                Text(tr("Identifiers") + " · #" + client.id + " · " + client.inboundIds.joinToString())
+            }
             // --- Connections --------------------------------------------------
             ExpandableSection(
                 title = tr("Connections") + if (links.isNotEmpty()) " (${links.size})" else "",
@@ -174,6 +184,7 @@ fun ClientShareSheet(
                 }
             }
 
+            OutlinedButton(onClick = onLogs, modifier = Modifier.fillMaxWidth()) { Text(tr("Access log")) }
             if (onHistory != null) {
                 OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("Client history"))
@@ -186,11 +197,11 @@ fun ClientShareSheet(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            if (onClone != null) {
+                OutlinedButton(onClick = onClone, modifier = Modifier.fillMaxWidth()) { Text(tr("Clone")) }
+            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            FormPair {
                 Button(onClick = onEdit, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Outlined.Edit, contentDescription = null)
                     Text("  " + tr("Edit"))
@@ -326,8 +337,6 @@ private fun ConnectionItem(
                 Text(
                     label,
                     style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(

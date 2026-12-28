@@ -49,7 +49,7 @@ object UpdateChecker {
     private const val GL_FILES = "$GL_API/repository/files"
     private const val GL_RELEASES = "https://git.home.yukh.net/yukh/3X-UI-Manager/-/releases"
 
-    private val client = OkHttpClient()
+    private val client = updateHttpClient()
 
     fun releasesPage(channel: UpdateChannel): String =
         if (channel == UpdateChannel.TESTING) GL_RELEASES else GH_RELEASES
@@ -84,6 +84,7 @@ object UpdateChecker {
         }
 
     private val NUMBERED = Regex("^\\d+[.)]\\s")
+    private val HEADING = Regex("^#{1,6} +")
     private val BLANK_RUN = Regex("\n{3,}")
 
     /**
@@ -100,7 +101,11 @@ object UpdateChecker {
             val newBlock = t.isEmpty() || t.startsWith("#") || t.startsWith("- ") ||
                 t.startsWith("* ") || t.startsWith("+ ") || t.startsWith("> ") ||
                 NUMBERED.containsMatchIn(t)
-            if (out.isEmpty() || newBlock) out.add(t) else out[out.lastIndex] = out.last() + " " + t
+            if (out.isEmpty() || newBlock) {
+                out.add(t.replaceFirst(HEADING, ""))
+            } else {
+                out[out.lastIndex] = out.last() + " " + t
+            }
         }
         return out.joinToString("\n").replace(BLANK_RUN, "\n\n").trim()
     }
@@ -179,3 +184,12 @@ object UpdateChecker {
         return ChangelogNotes.compare(a, b) > 0
     }
 }
+
+// The HTTP exception belongs exclusively to explicitly approved panel profiles.
+internal fun updateHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .followSslRedirects(false)
+    .addInterceptor { chain ->
+        if (!chain.request().url.isHttps) throw java.io.IOException("HTTPS required for updates")
+        chain.proceed(chain.request())
+    }
+    .build()
