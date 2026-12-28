@@ -1,5 +1,7 @@
 # 3X-UI Manager — Apple
 
+[Сайт](https://3xui-manager.com/ru/)
+
 Нативные приложения Apple для управления панелью [3x-ui](https://github.com/MHSanaei/3x-ui) через REST API — дашборд, входящие, клиенты (с QR), узлы и конфиг Xray.
 
 Эта ветка (`apple`) — проект на **Kotlin Multiplatform + Compose Multiplatform**, собирается прямо из корня репозитория. Даёт приложение для **iOS** (через Xcode) и для **macOS** (desktop), разделяя бизнес-логику с Android-приложением.

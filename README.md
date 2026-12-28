@@ -1,5 +1,7 @@
 # 3X-UI Manager — Apple
 
+[Website](https://3xui-manager.com/)
+
 Native Apple clients for managing a [3x-ui](https://github.com/MHSanaei/3x-ui) panel over its REST API — dashboard, inbounds, clients (with QR sharing), nodes, and the Xray config.
 
 This branch (`apple`) is a **Kotlin Multiplatform + Compose Multiplatform** project, built straight from the repository root. It produces an **iOS** app (via Xcode) and a **macOS desktop** app, sharing business logic with the Android app.
