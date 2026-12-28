@@ -4,6 +4,8 @@ Native mobile clients for managing [3x-ui](https://github.com/MHSanaei/3x-ui) pa
 
 > **Test 3X-UI Manager on Google Play**
 >
+> **Already installed an APK?** [Migration steps](#android)
+>
 > Already using 3X-UI Manager? We’d especially value your feedback. We need at least 12 testers to stay enrolled for 14 consecutive days. You can use a phone, tablet or Android TV.
 >
 > [Join the group](https://groups.google.com/g/3x-ui-manager-alpha) without an invitation, [enroll in the test](https://play.google.com/apps/testing/net.yukh.manager3xui) and [install the app from Google Play](https://play.google.com/store/apps/details?id=net.yukh.manager3xui). Use the same Google account for all three steps.
@@ -14,8 +16,6 @@ Native mobile clients for managing [3x-ui](https://github.com/MHSanaei/3x-ui) pa
 
 This branch (`main`) holds the **Android** app (Kotlin + Jetpack Compose), built straight from the repository root.
 
-[![Get it on F-Droid](https://fdroid.gitlab.io/artwork/badge/get-it-on.png)](https://f-droid.org/packages/net.yukh.xui)
-
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg) ![Platform: Android 7+](https://img.shields.io/badge/Android-7%2B-3DDC84?logo=android&logoColor=white) ![Made with Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
 
 🇷🇺 [Версия на русском](README.ru.md) · 🇨🇳 [中文版](README.zh.md) · 📖 [User manual](docs/3X-UI-MANAGER.en.md) · 📝 [Changelog](CHANGELOG.md)
@@ -24,10 +24,22 @@ This branch (`main`) holds the **Android** app (Kotlin + Jetpack Compose), built
 
 ## Download
 
-- **[F-Droid](https://f-droid.org/packages/net.yukh.xui)** — recommended; reproducible build, auto-updates through the F-Droid client.
-- **[GitHub Releases](https://github.com/yukh975/3X-UI-Manager/releases/latest)** — signed APK (`standard` flavor, with in-app updates) + the reproducible `fdroid.apk`.
-- **[Obtainium](https://github.com/ImranR98/Obtainium)** — install and auto-update straight from GitHub Releases: add the app by its repo URL `https://github.com/yukh975/3X-UI-Manager` (filter APKs by `3x-ui-manager` to pick the `standard` flavor).
-- **iOS** — unsigned `.ipa` for sideloading (AltStore / Sideloadly), attached to each release.
+### Android
+
+The current Android version is available only through the Google Play closed test.
+
+[Join the group](https://groups.google.com/g/3x-ui-manager-alpha) → [Enroll](https://play.google.com/apps/testing/net.yukh.manager3xui) → [Install from Google Play](https://play.google.com/store/apps/details?id=net.yukh.manager3xui)
+
+### Already installed an APK?
+
+Google signs the Google Play version. It has a different app ID from the old GitHub, GitLab or F-Droid build, so Android can show two identical icons. Connections do not transfer automatically.
+
+1. Before you switch, save each panel’s name, full URL including the path, TLS settings and any custom subscription URL. Keep API tokens in a password manager. If a token is unavailable, create a new one in that panel.
+2. To avoid a second icon, first make sure you can sign in to every panel again. Then uninstall the old copy (`net.yukh.xui`) once and install the Google Play version (`net.yukh.manager3xui`). Add your panels again.
+
+Unsure about access or already seeing two icons? Keep the old copy for now. Tap Open in Google Play to launch the new one. Add and test every connection before removing the old copy. Future updates come through Google Play.
+
+**iOS** — [unsigned IPA](https://github.com/yukh975/3X-UI-Manager/releases/latest) for sideloading with AltStore or Sideloadly.
 
 Requires a panel running **3x-ui v3.3.0 or newer** (API-token auth); tested through **v3.10.0** (see the compatibility note at the top).
 
@@ -115,7 +127,6 @@ Structured editors over the panel's Xray config — each round-trips the **whole
 - **Restart panel** — restart the panel service (confirmed; the app reconnects after a few seconds).
 
 ### Other
-- **In-app updates**: the app checks its own [GitLab releases](#ci--releases) on launch and from a **Check for updates** button in **Settings** (⋮ menu). When a newer version is available it shows the release notes and, in one tap, downloads the APK and hands it to the system installer — an in-place update (releases are signed with the same key). No account or token needed; the releases are public.
 - **App lock**: an optional 4–8 digit passcode (+ biometric unlock) in **Settings** (⋮ menu). It guards the **signed-in panel UI only** — re-locking when the app is backgrounded while connected and on launch when a saved session is restored. It is **not** asked on the Connect screen (signed out) or right after a fresh manual sign-in.
 - **Language**: English (default), Russian, or Chinese, switchable in **Settings** (⋮ menu) — no restart needed.
 - Confirmation dialog on every **save** and **delete** so nothing changes by accident.

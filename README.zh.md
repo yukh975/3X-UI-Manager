@@ -4,6 +4,8 @@
 
 > **参与 3X-UI Manager 的 Google Play 封闭测试**
 >
+> **已经安装了 APK？** [迁移步骤](#android)
+>
 > 我们特别欢迎经常使用 3X-UI Manager 的用户参加。需要至少 12 位测试者连续参与测试满 14 天。可使用手机、平板电脑或 Android TV。
 >
 > 无需邀请。请使用同一个 Google 账号[加入群组](https://groups.google.com/g/3x-ui-manager-alpha)、[加入测试](https://play.google.com/apps/testing/net.yukh.manager3xui)，然后[从 Google Play 安装应用](https://play.google.com/store/apps/details?id=net.yukh.manager3xui)。
@@ -14,8 +16,6 @@
 
 本分支（`main`）为 **Android** 应用（Kotlin + Jetpack Compose），直接在仓库根目录构建。
 
-[![Get it on F-Droid](https://fdroid.gitlab.io/artwork/badge/get-it-on.png)](https://f-droid.org/packages/net.yukh.xui)
-
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg) ![Platform: Android 7+](https://img.shields.io/badge/Android-7%2B-3DDC84?logo=android&logoColor=white) ![Made with Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
 
 🇬🇧 [English version](README.md) · 🇷🇺 [Версия на русском](README.ru.md) · 📖 [用户手册](docs/3X-UI-MANAGER.en.md) · 📝 [更新日志](CHANGELOG.md)
@@ -24,10 +24,22 @@
 
 ## 下载
 
-- **[F-Droid](https://f-droid.org/packages/net.yukh.xui)** — 推荐；可复现构建，通过 F-Droid 客户端自动更新。
-- **[GitHub Releases](https://github.com/yukh975/3X-UI-Manager/releases/latest)** — 签名的 APK（`standard` 变体，支持应用内更新）+ 可复现的 `fdroid.apk`。
-- **[Obtainium](https://github.com/ImranR98/Obtainium)** — 直接从 GitHub Releases 安装并自动更新：通过仓库 URL `https://github.com/yukh975/3X-UI-Manager` 添加应用（按 `3x-ui-manager` 过滤 APK 以选择 `standard` 变体）。
-- **iOS** — 用于侧载（AltStore / Sideloadly）的未签名 `.ipa`，随每个版本附上。
+### Android
+
+当前 Android 版仅通过 Google Play 封闭测试提供。
+
+[加入群组](https://groups.google.com/g/3x-ui-manager-alpha) → [加入测试](https://play.google.com/apps/testing/net.yukh.manager3xui) → [从 Google Play 安装](https://play.google.com/store/apps/details?id=net.yukh.manager3xui)
+
+### 已经安装了 APK？
+
+Google Play 版由 Google 签名，应用 ID 与 GitHub、GitLab 或 F-Droid 上的旧版不同。因此，手机上可能出现两个相同的图标。连接设置不会自动迁移。
+
+1. 切换前，请记下每个面板的名称、含路径的完整网址、TLS 设置及自定义订阅地址。请用密码管理器保存 API 令牌。若找不到令牌，请在对应面板中创建新令牌。
+2. 如果不想看到两个图标，请先确认可以重新登录所有面板。然后卸载旧版（`net.yukh.xui`），安装 Google Play 版（`net.yukh.manager3xui`），再逐一添加面板。旧版只需卸载一次。
+
+不确定能否登录，或已经看到两个图标？请暂时保留旧版。在 Google Play 中点按“打开”启动新版，添加并验证所有连接后再卸载旧版。今后通过 Google Play 更新即可。
+
+**iOS** — 通过 AltStore 或 Sideloadly 侧载[未签名的 IPA](https://github.com/yukh975/3X-UI-Manager/releases/latest)。
 
 需要面板运行 **3x-ui v3.3.0 或更高版本**（API 令牌认证）；已测试至 **v3.10.0**（参见顶部的兼容性说明）。
 
@@ -114,7 +126,6 @@
 - **重启面板**——重启面板服务（需确认；应用会在几秒后重新连接）。
 
 ### 其他
-- **应用内更新**：应用在启动时以及通过**设置**（⋮ 菜单）中的**检查更新**按钮检查自身的 [GitLab 发行版](#ci--releases)。有新版本时会显示发行说明，一键下载 APK 并交给系统安装器——原地更新（发行版使用同一密钥签名）。无需账户或令牌；发行版公开可用。
 - **应用锁**：**设置**（⋮ 菜单）中可选的 4–8 位数字密码（+ 生物识别解锁）。仅保护**已登录的面板界面**——连接状态下退到后台，或启动时恢复已保存的会话，才会重新锁定。在**连接**页面（未登录）或刚手动登录后不会要求输入。
 - **语言**：英语（默认）、俄语或中文，可在**设置**（⋮ 菜单）中切换——无需重启。
 - 每次**保存**和**删除**都有确认对话框，避免误操作。
